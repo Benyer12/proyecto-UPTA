@@ -9,6 +9,13 @@ Coloca aquí los clips de audio locales correspondientes a las preguntas de **Es
 | `rana.mp3` | Rana | Anfibio de humedales |
 | `lobo.mp3` | Lobo | Mamífero carnívoro |
 
+## Archivos esperados — Nivel 11 (Nivel 2 de Naturae)
+| Archivo | Animal | Grupo |
+| --- | --- | --- |
+| `delfin.mp3` | Delfín | Mamífero marino |
+| `grillo.mp3` | Grillo | Insecto (estridulación) |
+| `leon.mp3` | León | Mamífero felino |
+
 ## Especificaciones recomendadas
 - **Formato:** `.mp3` (96–128 kbps).
 - **Duración:** 3 a 6 segundos claros y limpios.

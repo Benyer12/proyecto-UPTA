@@ -5,8 +5,9 @@
  * Escalado por niveles:
  *  - Nivel 10 (Nivel 1 · Primeros pasos): AMPLIADO (12 preguntas de texto + 6 retos auditivos:
  *    3 de Fauna del Estado Aragua y 3 de Fauna General).
- *  - Nivel 11 (Nivel 2 · En camino): Base migrada lista para ampliar en la siguiente iteración.
- *  - Nivel 12 (Nivel 3 · Desafío final): Base migrada lista para ampliar posteriormente.
+ *  - Nivel 11 (Nivel 2 · En camino): AMPLIADO (12 preguntas de texto + 6 retos auditivos:
+ *    3 de Fauna del Estado Aragua y 3 de Fauna General).
+ *  - Nivel 12 (Nivel 3 · Desafío final): Base migrada lista para ampliar en el siguiente paso.
  */
 
 export type TipoPreguntaNaturae = 'texto' | 'audio_animal';
@@ -303,9 +304,9 @@ export const PREGUNTAS_FAUNA_GENERAL_NIVEL_10: PreguntaCienciasNaturae[] = [
   },
 ];
 
-/* ────────── NIVELES 11 Y 12 (BASE MIGRADA PARA ESCALAR 1 A 1) ────────── */
+/* ────────────────────── NIVEL 11 · PREGUNTAS DE TEXTO (12) ────────────────────── */
 
-export const PREGUNTAS_NIVEL_11_BASE: PreguntaCienciasNaturae[] = [
+export const PREGUNTAS_TEXTO_NIVEL_11: PreguntaCienciasNaturae[] = [
   {
     id: 'nat-11-txt-01',
     tipo: 'texto',
@@ -350,7 +351,220 @@ export const PREGUNTAS_NIVEL_11_BASE: PreguntaCienciasNaturae[] = [
     explicacionBreve:
       'Al llevar polen de una flor a otra, abejas y mariposas permiten la fecundación vegetal y la formación de frutos y semillas.',
   },
+  {
+    id: 'nat-11-txt-05',
+    tipo: 'texto',
+    pregunta: '¿En qué fase del ciclo del agua el vapor se enfría en las alturas y forma las nubes?',
+    tema: 'Ciclo del Agua',
+    opciones: ['Evaporación', 'Condensación', 'Erosión', 'Transpiración'],
+    correcta: 1,
+    pista: 'Es el paso justo después de la evaporación y antes de que llueva.',
+    explicacionBreve:
+      'Durante la condensación, el vapor de agua se enfría y se transforma en diminutas gotas líquidas que se agrupan en nubes.',
+  },
+  {
+    id: 'nat-11-txt-06',
+    tipo: 'texto',
+    pregunta: '¿Cuáles son los órganos principales del sistema respiratorio donde el oxígeno pasa a la sangre?',
+    tema: 'Sistema Respiratorio',
+    opciones: ['Los riñones', 'Los pulmones', 'Los huesos', 'Los intestinos'],
+    correcta: 1,
+    pista: 'Se expanden dentro de nuestro pecho cada vez que inhalamos aire.',
+    explicacionBreve:
+      'Los pulmones contienen millones de alvéolos donde ocurre el intercambio de oxígeno hacia la sangre y la salida de dióxido de carbono.',
+  },
+  {
+    id: 'nat-11-txt-07',
+    tipo: 'texto',
+    pregunta: '¿Qué gran cuerpo de agua natural se ubica entre los estados Aragua y Carabobo?',
+    tema: 'Hidrografía de Aragua',
+    opciones: ['Lago de Valencia (Tacarigua)', 'Lago de Maracaibo', 'Salto Ángel', 'Río Orinoco'],
+    correcta: 0,
+    pista: 'Es una cuenca endorreica rodeada de valles fértiles y montañas en la región central.',
+    explicacionBreve:
+      'El Lago de Valencia (o Tacarigua) es el segundo lago más grande de Venezuela y forma parte esencial de la geografía y ecosistemas de Aragua.',
+  },
+  {
+    id: 'nat-11-txt-08',
+    tipo: 'texto',
+    pregunta: '¿Cómo se llama la adaptación que permite a un animal confundirse con el color o forma de su entorno?',
+    tema: 'Adaptación Animal',
+    opciones: ['Hibernación', 'Camuflaje', 'Migración', 'Fotosíntesis'],
+    correcta: 1,
+    pista: 'Lo usan camaleones, insectos palo y algunas ranas para esconderse de sus depredadores.',
+    explicacionBreve:
+      'El camuflaje ayuda a los animales a pasar desapercibidos frente a depredadores o acercarse sigilosamente a sus presas.',
+  },
+  {
+    id: 'nat-11-txt-09',
+    tipo: 'texto',
+    pregunta: 'En la cadena alimenticia: hierba → conejo → águila, ¿qué lugar ocupa el águila?',
+    tema: 'Cadenas Tróficas',
+    opciones: ['Productor', 'Consumidor primario', 'Consumidor secundario o depredador', 'Mineral del suelo'],
+    correcta: 2,
+    pista: 'Se alimenta de un animal herbívoro, no directamente de plantas.',
+    explicacionBreve:
+      'El águila es un consumidor secundario (carnívoro) porque obtiene energía al alimentarse del conejo herbívoro.',
+  },
+  {
+    id: 'nat-11-txt-10',
+    tipo: 'texto',
+    pregunta: '¿Qué órgano del sistema digestivo absorbe la mayor parte de los nutrientes de los alimentos?',
+    tema: 'Sistema Digestivo',
+    opciones: ['El esófago', 'El intestino delgado', 'La tráquea', 'El corazón'],
+    correcta: 1,
+    pista: 'Es un tubo largo con pliegues que pasa los nutrientes digeridos hacia la sangre.',
+    explicacionBreve:
+      'El intestino delgado absorbe vitaminas, azúcares, proteínas y grasas ya digeridas para distribuirlas a todo el cuerpo.',
+  },
+  {
+    id: 'nat-11-txt-11',
+    tipo: 'texto',
+    pregunta: '¿Qué nombre recibe el nacimiento de una nueva planta a partir de una semilla con agua y calor?',
+    tema: 'Reproducción Vegetal',
+    opciones: ['Germinación', 'Combustión', 'Condensación', 'Solidificación'],
+    correcta: 0,
+    pista: 'Ocurre cuando la semilla se abre y saca su primera pequeña raíz y tallito.',
+    explicacionBreve:
+      'La germinación comienza cuando una semilla absorbe agua en condiciones adecuadas de temperatura y oxígeno, dando origen a una plántula.',
+  },
+  {
+    id: 'nat-11-txt-12',
+    tipo: 'texto',
+    pregunta: '¿Por qué es tan importante proteger los bosques de montaña en las cabeceras de los ríos?',
+    tema: 'Conservación Ambiental',
+    opciones: [
+      'Porque retienen la humedad, evitan deslaves y mantienen el agua limpia de los ríos',
+      'Porque impiden que salga el Sol en el valle',
+      'Porque convierten el agua dulce en agua salada',
+      'Porque detienen el movimiento de las nubes',
+    ],
+    correcta: 0,
+    pista: 'Las raíces sujetan el suelo y las hojas captan el agua de la neblina y la lluvia.',
+    explicacionBreve:
+      'Los bosques nublados actúan como esponjas naturales: regulan el caudal de los ríos, filtran el agua y protegen el suelo contra la erosión.',
+  },
 ];
+
+/* ───────────── NIVEL 11 · ESCUCHA: FAUNA DEL ESTADO ARAGUA (3) ───────────── */
+
+export const PREGUNTAS_FAUNA_ARAGUA_NIVEL_11: PreguntaCienciasNaturae[] = [
+  {
+    id: 'nat-11-aud-aragua-01',
+    tipo: 'audio_animal',
+    categoriaFauna: 'aragua',
+    pregunta: 'Escucha este canto tan famoso en patios, parques y árboles de Aragua. ¿Qué ave estás escuchando?',
+    tema: 'Fauna de Aragua · Escucha',
+    opciones: ['Cristofué', 'Cóndor andino', 'Avestruz', 'Albatros'],
+    correcta: 0,
+    pista: 'Tiene pecho amarillo vibrante, antifaz negro y su propio canto parece pronunciar su nombre.',
+    explicacionBreve:
+      'El cristofué (Pitangus sulphuratus) es una de las aves más conocidas de Aragua y toda Venezuela; su llamado rítmico le dio su nombre popular.',
+    audioSrc: '/audio/fauna/aragua/cristofue.mp3',
+    imagenSrc: '/images/fauna/aragua/cristofue.jpg',
+    animalNombre: 'Cristofué',
+    nombreCientifico: 'Pitangus sulphuratus',
+    habitat: 'Parques, jardines, ríos y bosques del Estado Aragua',
+    descripcionSonido: 'Canto alegre de tres notas agudas que suena parecido a "¡cris-to-fué!".',
+  },
+  {
+    id: 'nat-11-aud-aragua-02',
+    tipo: 'audio_animal',
+    categoriaFauna: 'aragua',
+    pregunta: 'Escucha estos chasquidos y graznidos nocturnos en cuevas de montaña venezolanas. ¿Qué ave única los produce?',
+    tema: 'Fauna de Aragua · Escucha',
+    opciones: ['Guácharo', 'Flamenco', 'Canario doméstico', 'Paloma bravía'],
+    correcta: 0,
+    pista: 'Se orienta en la oscuridad de las cavernas emitiendo clics con el eco, parecido a los murciélagos.',
+    explicacionBreve:
+      'El guácharo (Steatornis caripensis) es la única ave frugívora nocturna del mundo que navega mediante ecolocalización en cavernas húmedas.',
+    audioSrc: '/audio/fauna/aragua/guacharo.mp3',
+    imagenSrc: '/images/fauna/aragua/guacharo.jpg',
+    animalNombre: 'Guácharo',
+    nombreCientifico: 'Steatornis caripensis',
+    habitat: 'Cuevas y bosques húmedos montañosos de Venezuela',
+    descripcionSonido: 'Serie rápida de chasquidos secos combinados con graznidos ásperos en eco.',
+  },
+  {
+    id: 'nat-11-aud-aragua-03',
+    tipo: 'audio_animal',
+    categoriaFauna: 'aragua',
+    pregunta: 'Escucha estos gruñidos y silbidos cortos junto a la orilla de la laguna. ¿Qué mamífero venezolano es?',
+    tema: 'Fauna de Aragua · Escucha',
+    opciones: ['Chigüire', 'Oso polar', 'Canguro', 'Zorro ártico'],
+    correcta: 0,
+    pista: 'Es el roedor más grande del mundo, excelente nadador y muy sociable en grupos junto al agua.',
+    explicacionBreve:
+      'El chigüire (Hydrochoerus hydrochaeris) se comunica mediante silbidos, ladridos cortos y ronroneos suaves para mantener unido a su grupo.',
+    audioSrc: '/audio/fauna/aragua/chiguire.mp3',
+    imagenSrc: '/images/fauna/aragua/chiguire.jpg',
+    animalNombre: 'Chigüire',
+    nombreCientifico: 'Hydrochoerus hydrochaeris',
+    habitat: 'Humedales, ríos y lagunas de Venezuela',
+    descripcionSonido: 'Silbidos suaves seguidos de gruñidos y ladridos cortos de alerta.',
+  },
+];
+
+/* ─────────────── NIVEL 11 · ESCUCHA: FAUNA GENERAL (3) ─────────────── */
+
+export const PREGUNTAS_FAUNA_GENERAL_NIVEL_11: PreguntaCienciasNaturae[] = [
+  {
+    id: 'nat-11-aud-gen-01',
+    tipo: 'audio_animal',
+    categoriaFauna: 'general',
+    pregunta: 'Escucha estos silbidos y clics bajo el agua del océano. ¿Qué mamífero marino produce este sonido?',
+    tema: 'Fauna General · Escucha',
+    opciones: ['Tiburón blanco', 'Delfín', 'Medusa', 'Estrella de mar'],
+    correcta: 1,
+    pista: 'Es muy inteligente, respira aire al salir a la superficie y usa el sonido para orientarse.',
+    explicacionBreve:
+      'Los delfines emiten silbidos únicos (como un nombre propio) para saludarse y clics de ecolocalización para localizar peces.',
+    audioSrc: '/audio/fauna/general/delfin.mp3',
+    imagenSrc: '/images/fauna/general/delfin.jpg',
+    animalNombre: 'Delfín',
+    nombreCientifico: 'Delphinidae',
+    habitat: 'Mares y océanos templados y tropicales',
+    descripcionSonido: 'Silbidos agudos y alegres acompañados de rápidos clics repetitivos.',
+  },
+  {
+    id: 'nat-11-aud-gen-02',
+    tipo: 'audio_animal',
+    categoriaFauna: 'general',
+    pregunta: 'Escucha este sonido rítmico en la hierba durante la noche. ¿Qué pequeño insecto lo produce?',
+    tema: 'Fauna General · Escucha',
+    opciones: ['Grillo', 'Mariposa monarca', 'Caracol de jardín', 'Lombriz'],
+    correcta: 0,
+    pista: 'No usa la boca para cantar: frota sus alas delanteras entre sí para emitir el sonido.',
+    explicacionBreve:
+      'El grillo produce su característico canto mediante la estridulación, frotando el borde dentado de una ala contra la otra.',
+    audioSrc: '/audio/fauna/general/grillo.mp3',
+    imagenSrc: '/images/fauna/general/grillo.jpg',
+    animalNombre: 'Grillo',
+    nombreCientifico: 'Gryllidae',
+    habitat: 'Praderas, jardines y bordes de bosques',
+    descripcionSonido: 'Chirrido agudo, constante y rítmico ("cri-cri-cri") al anochecer.',
+  },
+  {
+    id: 'nat-11-aud-gen-03',
+    tipo: 'audio_animal',
+    categoriaFauna: 'general',
+    pregunta: 'Escucha este rugido poderoso que recorre la sabana. ¿Qué gran mamífero carnívoro es?',
+    tema: 'Fauna General · Escucha',
+    opciones: ['Cebra', 'León', 'Koala', 'Foca'],
+    correcta: 1,
+    pista: 'Es un gran felino que vive en manadas y cuyo rugido puede oírse a varios kilómetros.',
+    explicacionBreve:
+      'El rugido del león (Panthera leo) sirve para comunicar la ubicación de la manada y advertir a otros felinos sobre su territorio.',
+    audioSrc: '/audio/fauna/general/leon.mp3',
+    imagenSrc: '/images/fauna/general/leon.jpg',
+    animalNombre: 'León',
+    nombreCientifico: 'Panthera leo',
+    habitat: 'Sabanas y praderas abiertas',
+    descripcionSonido: 'Rugido profundo, potente y grave que resuena en la distancia.',
+  },
+];
+
+/* ────────── NIVEL 12 (BASE MIGRADA PARA ESCALAR EN EL PRÓXIMO PASO) ────────── */
 
 export const PREGUNTAS_NIVEL_12_BASE: PreguntaCienciasNaturae[] = [
   {
@@ -405,7 +619,11 @@ export const PREGUNTAS_NATURAE_POR_NIVEL: Record<number, PreguntaCienciasNaturae
     ...PREGUNTAS_FAUNA_ARAGUA_NIVEL_10,
     ...PREGUNTAS_FAUNA_GENERAL_NIVEL_10,
   ],
-  11: [...PREGUNTAS_NIVEL_11_BASE],
+  11: [
+    ...PREGUNTAS_TEXTO_NIVEL_11,
+    ...PREGUNTAS_FAUNA_ARAGUA_NIVEL_11,
+    ...PREGUNTAS_FAUNA_GENERAL_NIVEL_11,
+  ],
   12: [...PREGUNTAS_NIVEL_12_BASE],
 };
 
