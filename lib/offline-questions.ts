@@ -21,16 +21,9 @@ import {
   guardarPreguntaEnCacheLocal,
   leerPreguntasDeCacheLocal,
 } from './offline-sync';
+import type { PreguntaCienciasNaturae } from './preguntas-naturae';
 
-export interface PreguntaCienciasNaturae {
-  id?: number;
-  pregunta: string;
-  tema: string;
-  opciones: string[];
-  correcta: number;
-  pista: string;
-  explicacionBreve?: string;
-}
+export type { PreguntaCienciasNaturae };
 
 interface PreguntaJsonArchivo {
   id: number;

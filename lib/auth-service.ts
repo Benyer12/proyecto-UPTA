@@ -142,7 +142,42 @@ export const verificarCredenciales = async (
       return localRes;
     }
 
-    if (errorBusqueda || !usuarioNube) {
+    if (errorBusqueda) {
+      const msgLower = String(errorBusqueda.message || '').toLowerCase();
+      if (
+        msgLower.includes('legacy api keys') ||
+        msgLower.includes('invalid api key') ||
+        msgLower.includes('api key')
+      ) {
+        console.error(
+          'Error de configuración de Supabase (revisa NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local):',
+          errorBusqueda.message,
+        );
+        return {
+          success: false,
+          code: 'ERROR',
+          message:
+            'No se pudo conectar con el servicio de acceso en la nube. Verifica la configuración del sistema o intenta más tarde.',
+        };
+      }
+
+      if (errorBusqueda.code !== 'PGRST116') {
+        console.error('Error consultando tabla usuarios:', errorBusqueda.message);
+        return {
+          success: false,
+          code: 'ERROR',
+          message: 'Ocurrió un problema al validar tu cuenta en la nube. Intenta de nuevo.',
+        };
+      }
+
+      return {
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Usuario no encontrado en la nube.',
+      };
+    }
+
+    if (!usuarioNube) {
       return {
         success: false,
         code: 'NOT_FOUND',
@@ -177,6 +212,20 @@ export const verificarCredenciales = async (
           return { success: true, usuario: localRes.usuario, offlineMode: true };
         }
         return localRes;
+      }
+
+      const authMsgLower = String(authError.message || '').toLowerCase();
+      if (authMsgLower.includes('legacy api keys') || authMsgLower.includes('api key')) {
+        console.error(
+          'Error de clave en Supabase Auth (revisa NEXT_PUBLIC_SUPABASE_ANON_KEY en .env.local):',
+          authError.message,
+        );
+        return {
+          success: false,
+          code: 'ERROR',
+          message:
+            'No se pudo validar tu acceso en la nube en este momento. Verifica la configuración del sistema.',
+        };
       }
 
       return {

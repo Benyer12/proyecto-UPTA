@@ -1,6 +1,15 @@
 'use client';
 
-import { type CSSProperties, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuthStore } from '../../lib/auth-store';
@@ -12,8 +21,20 @@ import {
   cachearPackIAOffline,
   obtenerBancoOfflineNaturae,
 } from '../../lib/offline-questions';
+import {
+  construirColaNivelNaturae,
+  type PreguntaCienciasNaturae,
+} from '../../lib/preguntas-naturae';
+import {
+  isNaturaeAmbientEnabled,
+  setNaturaeAmbientEnabled,
+  startNaturaeAmbient,
+  stopNaturaeAmbient,
+  subscribeNaturaeAmbient,
+} from '../../lib/ambient-audio';
 import SoundTogglePill from '../../components/SoundTogglePill';
 import Dado3D from './Dado3D';
+import ModalRetoNaturae from './naturae/ModalRetoNaturae';
 import {
   playCorrect,
   playDiceLand,
@@ -30,14 +51,6 @@ interface NodoNaturae {
   y: number;
   tipo: 'normal' | 'biocore' | 'reto' | 'boss';
   codigo: string;
-}
-
-interface PreguntaCiencias {
-  pregunta: string;
-  tema: string;
-  opciones: string[];
-  correcta: number;
-  pista: string;
 }
 
 const TOTAL_NATURAE = 20;
@@ -84,106 +97,6 @@ const NODOS_NATURAE: NodoNaturae[] = COORDS_NATURAE.map((c, idx) => ({
           ? 'reto'
           : 'normal',
 }));
-
-const PREGUNTAS_CIENCIAS: Record<number, PreguntaCiencias[]> = {
-  10: [
-    {
-      pregunta: '¿Cuál es la unidad más pequeña que forma a todos los seres vivos?',
-      tema: 'Célula Viva',
-      opciones: ['La célula', 'El átomo de hierro', 'El cristal de sal', 'La molécula de aire'],
-      correcta: 0,
-      pista: 'Todos los animales y plantas están hechos de millones de estas unidades microscópicas.',
-    },
-    {
-      pregunta: '¿Qué reino agrupa a los hongos, setas y levaduras?',
-      tema: 'Reinos de la Naturaleza',
-      opciones: ['Reino Vegetal', 'Reino Fungi', 'Reino Monera', 'Reino Protista'],
-      correcta: 1,
-      pista: 'Su nombre proviene del latín para referirse a los hongos.',
-    },
-    {
-      pregunta: '¿Qué organelo exclusivo de las plantas realiza la fotosíntesis?',
-      tema: 'Biología Vegetal',
-      opciones: ['La mitocondria', 'El cloroplasto', 'El ribosoma', 'La vacuola digestiva'],
-      correcta: 1,
-      pista: 'Contiene clorofila, el pigmento verde que capta la luz solar.',
-    },
-    {
-      pregunta: '¿Qué gas liberan las plantas al ambiente durante la fotosíntesis?',
-      tema: 'Respiración y Vida',
-      opciones: ['Dióxido de carbono', 'Oxígeno', 'Nitrógeno líquido', 'Metano'],
-      correcta: 1,
-      pista: 'Es el gas indispensable que respiramos todos los seres humanos.',
-    },
-    {
-      pregunta: '¿Cómo se clasifican los animales que tienen columna vertebral?',
-      tema: 'Reino Animal',
-      opciones: ['Invertebrados', 'Vertebrados', 'Anélidos', 'Artrópodos'],
-      correcta: 1,
-      pista: 'Incluye peces, anfibios, reptiles, aves y mamíferos.',
-    },
-  ],
-  11: [
-    {
-      pregunta: 'En un ecosistema, ¿qué organismos fabrican su propio alimento usando la luz solar?',
-      tema: 'Cadenas Tróficas',
-      opciones: ['Los descomponedores', 'Los productores', 'Los carnívoros', 'Los carroñeros'],
-      correcta: 1,
-      pista: 'Son las plantas y algas verdes en la base de la cadena alimenticia.',
-    },
-    {
-      pregunta: '¿Qué nombre recibe el cambio de agua líquida a vapor por el calor del Sol?',
-      tema: 'Ciclo del Agua',
-      opciones: ['Condensación', 'Precipitación', 'Evaporación', 'Filtración'],
-      correcta: 2,
-      pista: 'Ocurre cuando el Sol calienta océanos, ríos y lagos.',
-    },
-    {
-      pregunta: '¿Cuál es el órgano encargado de bombear la sangre por todo el cuerpo humano?',
-      tema: 'Cuerpo Humano',
-      opciones: ['El pulmón', 'El corazón', 'El estómago', 'El hígado'],
-      correcta: 1,
-      pista: 'Late rítmicamente en el centro-izquierda de nuestro pecho.',
-    },
-    {
-      pregunta: '¿Qué insectos ayudan principalmente a polinizar las flores para que den frutos?',
-      tema: 'Polinización',
-      opciones: ['Las abejas y mariposas', 'Las lombrices de tierra', 'Las hormigas cortadoras', 'Los escorpiones'],
-      correcta: 0,
-      pista: 'Buscan néctar de flor en flor y transportan polen en sus patitas.',
-    },
-  ],
-  12: [
-    {
-      pregunta: '¿Cuál es el planeta más cercano al Sol en nuestro Sistema Solar?',
-      tema: 'Sistema Solar',
-      opciones: ['Venus', 'Mercurio', 'Marte', 'Tierra'],
-      correcta: 1,
-      pista: 'Es el planeta rocoso más pequeño y veloz alrededor del Sol.',
-    },
-    {
-      pregunta: '¿Qué movimiento de la Tierra dura 24 horas y produce el día y la noche?',
-      tema: 'Movimientos Terrestres',
-      opciones: ['Traslación', 'Rotación', 'Precesión', 'Órbita elíptica'],
-      correcta: 1,
-      pista: 'La Tierra gira sobre su propio eje como un trompo.',
-    },
-    {
-      pregunta: '¿Qué fuente de energía renovable aprovecha la luz solar mediante paneles?',
-      tema: 'Energías Limpias',
-      opciones: ['Energía solar fotovoltaica', 'Energía térmica de carbón', 'Energía nuclear de fisión', 'Energía fósil'],
-      correcta: 0,
-      pista: 'Utiliza rayos del Sol y no contamina el ambiente.',
-    },
-    {
-      pregunta: '¿Qué capa de gases rodea la Tierra y nos protege de los rayos solares dañinos?',
-      tema: 'Atmósfera',
-      opciones: ['La litosfera', 'La atmósfera', 'La hidrosfera', 'El manto terrestre'],
-      correcta: 1,
-      pista: 'Contiene el aire que respiramos y la capa de ozono.',
-    },
-  ],
-};
 
 function buildPathNaturae(pts: { x: number; y: number }[]): string {
   if (pts.length < 2) return '';
@@ -418,10 +331,10 @@ export default function TableroNaturae({
   const { user } = useAuthStore();
   const levelId = parseInt(params.levelId || '10', 10) || 10;
 
-  const bank = useMemo(() => {
-    const key = PREGUNTAS_CIENCIAS[levelId] ? levelId : 10;
-    return PREGUNTAS_CIENCIAS[key];
-  }, [levelId]);
+  const { texto: bankTexto, audio: bankAudio, combinada: bank } = useMemo(
+    () => construirColaNivelNaturae(levelId),
+    [levelId],
+  );
 
   const [pos, setPos] = useState(0);
   const [rolling, setRolling] = useState(false);
@@ -432,8 +345,13 @@ export default function TableroNaturae({
   const [aciertos, setAciertos] = useState(0);
   const [totalPreguntas, setTotalPreguntas] = useState(0);
   const [aviso, setAviso] = useState('Lanza el dado cuántico para explorar el Bosque de Naturae.');
+  const ambienteActivo = useSyncExternalStore(
+    subscribeNaturaeAmbient,
+    isNaturaeAmbientEnabled,
+    () => true,
+  );
 
-  const [preguntaActiva, setPreguntaActiva] = useState<PreguntaCiencias | null>(null);
+  const [preguntaActiva, setPreguntaActiva] = useState<PreguntaCienciasNaturae | null>(null);
   const [opcionElegida, setOpcionElegida] = useState<number | null>(null);
   const [estadoPregunta, setEstadoPregunta] = useState<'esperando' | 'correcta' | 'incorrecta'>('esperando');
   const [esJefeFinal, setEsJefeFinal] = useState(false);
@@ -442,25 +360,38 @@ export default function TableroNaturae({
   const [guardando, setGuardando] = useState(false);
 
   const qIndexRef = useRef(0);
-  const colaNaturaeIARef = useRef<PreguntaCiencias[]>([]);
+  const audioIndexRef = useRef(0);
+  const turnoRetoRef = useRef(0);
+  const colaNaturaeIARef = useRef<PreguntaCienciasNaturae[]>([]);
   const [nivelIA, setNivelIA] = useState<1 | 2 | 3>(1);
   const [rachaIA, setRachaIA] = useState(0);
   const bioCoresActivos = bioCores.filter(Boolean).length;
   const progresoPct = Math.round(((pos + 1) / TOTAL_NATURAE) * 100);
   const modalAbierto = Boolean(preguntaActiva) || victoria || mostrarGuia;
 
+  // Inicia y limpia el sonido ambiental de naturaleza al entrar/salir de Naturae
   useEffect(() => {
+    startNaturaeAmbient();
+    return () => {
+      stopNaturaeAmbient();
+    };
+  }, []);
+
+  const handleToggleAmbiente = useCallback(() => {
+    setNaturaeAmbientEnabled(!ambienteActivo);
+  }, [ambienteActivo]);
+
+  useEffect(() => {
+    colaNaturaeIARef.current = [];
+    qIndexRef.current = 0;
+    audioIndexRef.current = 0;
+    turnoRetoRef.current = 0;
+
     const cargarOffline = async () => {
-      const lista = await obtenerBancoOfflineNaturae(bank);
+      const lista = await obtenerBancoOfflineNaturae(bankTexto);
       lista.forEach((item) => {
         if (item?.pregunta) {
-          colaNaturaeIARef.current.push({
-            pregunta: item.pregunta,
-            tema: item.tema,
-            opciones: item.opciones,
-            correcta: item.correcta,
-            pista: item.pista,
-          });
+          colaNaturaeIARef.current.push(item);
         }
       });
     };
@@ -487,23 +418,34 @@ export default function TableroNaturae({
         }
         void cachearPackIAOffline('Naturae', data);
         if (Array.isArray(data.preguntasNaturae)) {
-          data.preguntasNaturae.forEach((p: any) => {
-            if (p?.enunciado && Array.isArray(p?.opciones)) {
-              colaNaturaeIARef.current.push({
-                pregunta: p.enunciado,
-                tema: p.etiquetaNivel || 'Tutor IA · Ciencias',
-                opciones: p.opciones,
-                correcta: Number(p.indiceRespuestaCorrecta) || 0,
-                pista: p.pista || 'Analiza el fenómeno natural con calma.',
-              });
-            }
-          });
+          data.preguntasNaturae.forEach(
+            (p: {
+              enunciado?: string;
+              etiquetaNivel?: string;
+              opciones?: string[];
+              indiceRespuestaCorrecta?: number;
+              pista?: string;
+              explicacionBreve?: string;
+            }) => {
+              if (p?.enunciado && Array.isArray(p?.opciones)) {
+                colaNaturaeIARef.current.push({
+                  tipo: 'texto',
+                  pregunta: p.enunciado,
+                  tema: p.etiquetaNivel || 'Tutor IA · Ciencias',
+                  opciones: p.opciones,
+                  correcta: Number(p.indiceRespuestaCorrecta) || 0,
+                  pista: p.pista || 'Analiza el fenómeno natural con calma.',
+                  explicacionBreve: p.explicacionBreve || '',
+                });
+              }
+            },
+          );
         }
       })
       .catch(() => {
         void cargarOffline();
       });
-  }, [bank]);
+  }, [bankTexto]);
 
   const guardarProgreso = useCallback(
     async (okCount: number, totalCount: number) => {
@@ -525,16 +467,30 @@ export default function TableroNaturae({
   );
 
   const abrirReto = useCallback(
-    (boss: boolean) => {
-      const pregCola = colaNaturaeIARef.current.shift();
-      const nextQ = pregCola || bank[qIndexRef.current % bank.length];
-      if (!pregCola) qIndexRef.current += 1;
+    (boss: boolean, preferirAudio = false) => {
+      turnoRetoRef.current += 1;
+      const tocaAudio =
+        !boss &&
+        bankAudio.length > 0 &&
+        (preferirAudio || turnoRetoRef.current % 3 === 0);
+
+      let nextQ: PreguntaCienciasNaturae;
+      if (tocaAudio) {
+        nextQ = bankAudio[audioIndexRef.current % bankAudio.length];
+        audioIndexRef.current += 1;
+      } else {
+        const pregCola = colaNaturaeIARef.current.shift();
+        const fuenteTexto = bankTexto.length > 0 ? bankTexto : bank;
+        nextQ = pregCola || fuenteTexto[qIndexRef.current % fuenteTexto.length];
+        if (!pregCola) qIndexRef.current += 1;
+      }
+
       setEsJefeFinal(boss);
       setOpcionElegida(null);
       setEstadoPregunta('esperando');
       setPreguntaActiva(nextQ);
     },
-    [bank],
+    [bank, bankTexto, bankAudio],
   );
 
   const handleIniciarSalto = useCallback(() => {
@@ -578,13 +534,16 @@ export default function TableroNaturae({
           }
           setStars((s) => s + 1);
           setAviso(`Bio-Núcleo encontrado (${nodo.codigo}). Responde para activarlo.`);
-          abrirReto(false);
+          abrirReto(false, false);
+        } else if (nodo.tipo === 'reto') {
+          setAviso(`Casilla ${nodo.numero}: Desafío de Bio-Escucha de fauna.`);
+          abrirReto(false, true);
         } else if (nodo.tipo === 'boss') {
           setAviso('Has llegado al Árbol de la Vida. Supera el reto final.');
-          abrirReto(true);
+          abrirReto(true, false);
         } else {
           setAviso(`Casilla ${nodo.numero}: Desafío de ciencias.`);
-          abrirReto(false);
+          abrirReto(false, false);
         }
       }
     }, 260);
@@ -634,29 +593,32 @@ export default function TableroNaturae({
             if (data.nuevoNivel) setNivelIA(data.nuevoNivel);
             if (data.nuevaPregunta?.enunciado && Array.isArray(data.nuevaPregunta.opciones)) {
               colaNaturaeIARef.current.unshift({
+                tipo: 'texto',
                 pregunta: data.nuevaPregunta.enunciado,
                 tema: data.etiquetaNivel || 'Tutor IA · Ciencias',
                 opciones: data.nuevaPregunta.opciones,
                 correcta: Number(data.nuevaPregunta.indiceRespuestaCorrecta) || 0,
                 pista: data.nuevaPregunta.pista || 'Analiza las pistas científicas.',
+                explicacionBreve: data.nuevaPregunta.explicacionBreve || '',
               });
             }
           }
         })
         .catch(() => {});
     }
+  }, [preguntaActiva, opcionElegida, estadoPregunta, totalPreguntas, aciertos, rachaIA, user?.name, nivelIA]);
 
-    setTimeout(() => {
-      setPreguntaActiva(null);
-      if (esJefeFinal && ok) {
-        playStarWin();
-        setVictoria(true);
-        guardarProgreso(nextAciertos, nextTotal);
-      } else if (esJefeFinal && !ok) {
-        setAviso('Casi lo logras. Lanza el dado o inténtalo de nuevo en la cúpula.');
-      }
-    }, 950);
-  }, [preguntaActiva, opcionElegida, estadoPregunta, totalPreguntas, aciertos, esJefeFinal, guardarProgreso, rachaIA, user?.name, nivelIA]);
+  const handleContinuarPregunta = useCallback(() => {
+    const ok = estadoPregunta === 'correcta';
+    setPreguntaActiva(null);
+    if (esJefeFinal && ok) {
+      playStarWin();
+      setVictoria(true);
+      guardarProgreso(aciertos, totalPreguntas);
+    } else if (esJefeFinal && !ok) {
+      setAviso('Casi lo logras. Lanza el dado o inténtalo de nuevo en la cúpula.');
+    }
+  }, [estadoPregunta, esJefeFinal, guardarProgreso, aciertos, totalPreguntas]);
 
   return (
     <div
@@ -788,8 +750,23 @@ export default function TableroNaturae({
             <p className="mt-1.5 text-[10px] font-bold tracking-[0.26em] text-[#6EE7B7] uppercase">
               SANTUARIO BIO-CÓSMICO
             </p>
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#00FF88]/40 bg-[#022C22]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0]">
-              <span>Nivel {levelId} · Ciencias</span>
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+              <div className="inline-flex items-center gap-1.5 rounded-full border border-[#00FF88]/40 bg-[#022C22]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0]">
+                <span>Nivel {levelId} · Ciencias</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleAmbiente}
+                aria-pressed={ambienteActivo}
+                title={ambienteActivo ? 'Desactivar sonido ambiental del bosque' : 'Activar sonido ambiental del bosque'}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-bold transition-colors cursor-pointer ${
+                  ambienteActivo
+                    ? 'border-emerald-400/50 bg-emerald-500/20 text-[#6EE7B7] hover:bg-emerald-500/30'
+                    : 'border-white/15 bg-white/5 text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>{ambienteActivo ? 'Ambiente: ON' : 'Ambiente: OFF'}</span>
+              </button>
             </div>
           </div>
 
@@ -910,69 +887,19 @@ export default function TableroNaturae({
         </div>
       </aside>
 
-      {/* Modal de Reto de Ciencias */}
+      {/* Modal de Reto de Ciencias (Texto y Escucha de Fauna) */}
       <AnimatePresence>
         {preguntaActiva && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
-          >
-            <div className="w-full max-w-lg rounded-3xl p-6 bg-[#02231B]/95 border border-emerald-400/45 text-white space-y-4 shadow-2xl">
-              <div className="flex items-center justify-between">
-                <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-200">
-                  {esJefeFinal ? 'Reto Final: Árbol de la Vida' : preguntaActiva.tema}
-                </span>
-              </div>
-              <h3 className="text-lg font-bold leading-snug">{preguntaActiva.pregunta}</h3>
-              <p className="text-xs text-emerald-200/80 bg-emerald-950/60 px-3 py-2 rounded-xl border border-emerald-500/20">
-                Pista: {preguntaActiva.pista}
-              </p>
-              <div className="space-y-2">
-                {preguntaActiva.opciones.map((opt, idx) => {
-                  const sel = opcionElegida === idx;
-                  const isCorrect = estadoPregunta !== 'esperando' && idx === preguntaActiva.correcta;
-                  const isWrong = estadoPregunta === 'incorrecta' && sel && idx !== preguntaActiva.correcta;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      disabled={estadoPregunta !== 'esperando'}
-                      onClick={() => setOpcionElegida(idx)}
-                      className="w-full text-left px-4 py-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer"
-                      style={{
-                        borderColor: isCorrect
-                          ? '#00FF88'
-                          : isWrong
-                            ? '#FB7185'
-                            : sel
-                              ? '#34D399'
-                              : 'rgba(167, 243, 208, 0.22)',
-                        background: isCorrect
-                          ? 'rgba(16, 185, 129, 0.28)'
-                          : isWrong
-                            ? 'rgba(244, 63, 94, 0.24)'
-                            : sel
-                              ? 'rgba(52, 211, 153, 0.16)'
-                              : 'rgba(255, 255, 255, 0.04)',
-                      }}
-                    >
-                      {opt}
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                disabled={opcionElegida === null || estadoPregunta !== 'esperando'}
-                onClick={handleConfirmarPregunta}
-                className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm uppercase tracking-wider disabled:opacity-45 cursor-pointer"
-              >
-                Confirmar respuesta
-              </button>
-            </div>
-          </motion.div>
+          <ModalRetoNaturae
+            key={String(preguntaActiva.id ?? preguntaActiva.pregunta)}
+            pregunta={preguntaActiva}
+            esJefeFinal={esJefeFinal}
+            opcionElegida={opcionElegida}
+            estadoPregunta={estadoPregunta}
+            onElegirOpcion={setOpcionElegida}
+            onConfirmar={handleConfirmarPregunta}
+            onContinuar={handleContinuarPregunta}
+          />
         )}
       </AnimatePresence>
 
@@ -992,10 +919,10 @@ export default function TableroNaturae({
             >
               <h3 className="text-lg font-black text-emerald-200">Guía del Bosque Cósmico</h3>
               <p className="text-sm text-emerald-50/85">
-                Lanza el dado cuántico para avanzar por el sendero luminoso hasta la cúpula del Árbol de la Vida (casilla 16).
+                Lanza el dado cuántico para avanzar por el sendero luminoso hasta la cúpula del Árbol de la Vida (casilla 20).
               </p>
               <p className="text-sm text-emerald-50/85">
-                Reúne las esencias de <strong>Célula (CEL)</strong>, <strong>Ecosistema (ECO)</strong> y <strong>Cosmos (ORB)</strong> respondiendo los retos de ciencias.
+                Reúne las esencias de <strong>Célula (CEL)</strong>, <strong>Ecosistema (ECO)</strong> y <strong>Cosmos (ORB)</strong> respondiendo preguntas de ciencias y retos de <strong>escucha de fauna</strong> (Estado Aragua y Fauna General).
               </p>
               <button
                 type="button"
