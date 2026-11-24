@@ -16,6 +16,13 @@ Coloca aquí los clips de audio locales correspondientes a las preguntas de **Es
 | `grillo.mp3` | Grillo | Insecto (estridulación) |
 | `leon.mp3` | León | Mamífero felino |
 
+## Archivos esperados — Nivel 12 (Nivel 3 de Naturae)
+| Archivo | Animal | Grupo |
+| --- | --- | --- |
+| `elefante.mp3` | Elefante | Mamífero terrestre |
+| `ballena.mp3` | Ballena jorobada | Mamífero marino |
+| `aguila.mp3` | Águila | Ave rapaz diurna |
+
 ## Especificaciones recomendadas
 - **Formato:** `.mp3` (96–128 kbps).
 - **Duración:** 3 a 6 segundos claros y limpios.

@@ -14,6 +14,13 @@ import {
   type RetoTormenta,
   type RetoGuardianBoss,
 } from './preguntas-letralia';
+import { PREGUNTAS_NATURAE_POR_NIVEL } from './preguntas-naturae';
+
+const ultimosFallbacksNaturae: Record<number, Set<string>> = {
+  1: new Set(),
+  2: new Set(),
+  3: new Set(),
+};
 
 export type PlanetaTutorIA = 'Numérix' | 'Letralia' | 'Naturae';
 export type NivelDificultadIA = 1 | 2 | 3;
@@ -635,80 +642,42 @@ export function generarPreguntaAdaptativaPorNivel(
     };
   }
 
-  // Naturae (Ciencias)
-  const bancoNaturae: Record<
-    NivelDificultadIA,
-    Array<{
-      enunciado: string;
-      opciones: [string, string, string, string];
-      correctaIdx: 0 | 1 | 2 | 3;
-      pista: string;
-      explicacion: string;
-    }>
-  > = {
-    1: [
-      {
-        enunciado: '¿Qué proceso realizan las plantas para fabricar su alimento usando la luz del Sol?',
-        opciones: ['Fotosíntesis', 'Evaporación', 'Gravedad', 'Magnetismo'],
-        correctaIdx: 0,
-        pista: 'La palabra comienza con «foto», que significa luz.',
-        explicacion: 'Mediante la fotosíntesis, las plantas transforman agua, CO2 y luz solar en energía y oxígeno.',
-      },
-      {
-        enunciado: '¿En qué estado de la materia se encuentra el agua cuando forma hielo en los polos?',
-        opciones: ['Gaseoso', 'Sólido', 'Líquido', 'Plasma'],
-        correctaIdx: 1,
-        pista: 'Tiene forma definida y se produce al bajar de 0 °C.',
-        explicacion: 'El hielo es agua en estado sólido debido a la congelación.',
-      },
-    ],
-    2: [
-      {
-        enunciado: '¿Cuál es el planeta más grande de nuestro Sistema Solar?',
-        opciones: ['Marte', 'Tierra', 'Júpiter', 'Venus'],
-        correctaIdx: 2,
-        pista: 'Es un gigante gaseoso famoso por su Gran Mancha Roja.',
-        explicacion: 'Júpiter es el planeta de mayor tamaño y masa de todo el Sistema Solar.',
-      },
-      {
-        enunciado: '¿Qué órgano del cuerpo humano bombea la sangre hacia todos los tejidos?',
-        opciones: ['Pulmón', 'Corazón', 'Estómago', 'Cerebro'],
-        correctaIdx: 1,
-        pista: 'Late sin descanso en el centro del pecho.',
-        explicacion: 'El corazón impulsa la sangre rica en oxígeno por todo el sistema circulatorio.',
-      },
-    ],
-    3: [
-      {
-        enunciado: 'En una cadena alimenticia, ¿qué rol cumplen los hongos y bacterias que reciclan nutrientes al suelo?',
-        opciones: ['Productores', 'Descomponedores', 'Herbívoros', 'Depredadores'],
-        correctaIdx: 1,
-        pista: 'Se encargan de descomponer la materia orgánica para que vuelva a nutrir a las plantas.',
-        explicacion: 'Los descomponedores transforman restos orgánicos en nutrientes esenciales para el ecosistema.',
-      },
-      {
-        enunciado: '¿Qué capa de la atmósfera terrestre nos protege de la radiación ultravioleta del Sol?',
-        opciones: ['Capa de ozono', 'Corteza terrestre', 'Manto superior', 'Hidrosfera'],
-        correctaIdx: 0,
-        pista: 'Está ubicada en la estratosfera y contiene gas O3.',
-        explicacion: 'La capa de ozono filtra la mayor parte de la radiación ultravioleta dañina del Sol.',
-      },
-    ],
-  };
+  // Naturae (Ciencias): usa el banco curado completo de preguntas-naturae.ts (16 por nivel)
+  // sin repetir consecutivamente dentro del mismo nivel.
+  const nivelMapa = nivel === 3 ? 12 : nivel === 2 ? 11 : 10;
+  const bancoNivel = (
+    PREGUNTAS_NATURAE_POR_NIVEL[nivelMapa] || PREGUNTAS_NATURAE_POR_NIVEL[10]
+  ).filter((p) => p.tipo !== 'audio_animal' && p.opciones.length >= 4);
+  const vistos = ultimosFallbacksNaturae[nivel] || new Set<string>();
+  let disponibles = bancoNivel.filter((p) => !vistos.has(p.pregunta));
+  if (disponibles.length === 0) {
+    vistos.clear();
+    disponibles = bancoNivel;
+  }
+  const elegida = disponibles[Math.floor(Math.random() * disponibles.length)];
+  vistos.add(elegida.pregunta);
+  ultimosFallbacksNaturae[nivel] = vistos;
 
-  const listaNat = bancoNaturae[nivel];
-  const itemNat = listaNat[Math.floor(Math.random() * listaNat.length)];
+  const opciones4: [string, string, string, string] = [
+    elegida.opciones[0],
+    elegida.opciones[1],
+    elegida.opciones[2],
+    elegida.opciones[3],
+  ];
+  const correctaIdx = Math.min(3, Math.max(0, elegida.correcta)) as 0 | 1 | 2 | 3;
+
   return {
     id,
     planeta,
     materia,
     nivelDificultad: nivel,
     etiquetaNivel,
-    enunciado: itemNat.enunciado,
-    opciones: itemNat.opciones,
-    indiceRespuestaCorrecta: itemNat.correctaIdx,
-    pista: itemNat.pista,
-    explicacionBreve: itemNat.explicacion,
+    enunciado: elegida.pregunta,
+    opciones: opciones4,
+    indiceRespuestaCorrecta: correctaIdx,
+    pista: elegida.pista,
+    explicacionBreve:
+      elegida.explicacionBreve || 'Observa las pistas científicas para comprender el fenómeno.',
     creadaPor: 'gemini-fallback-local',
     fechaCreacion,
   };

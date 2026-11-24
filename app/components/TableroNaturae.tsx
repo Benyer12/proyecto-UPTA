@@ -363,11 +363,36 @@ export default function TableroNaturae({
   const audioIndexRef = useRef(0);
   const turnoRetoRef = useRef(0);
   const colaNaturaeIARef = useRef<PreguntaCienciasNaturae[]>([]);
-  const [nivelIA, setNivelIA] = useState<1 | 2 | 3>(1);
+  const preguntasUsadasRef = useRef<Set<string>>(new Set());
+  const nivelInicialIA: 1 | 2 | 3 = levelId === 12 ? 3 : levelId === 11 ? 2 : 1;
+  const [nivelIA, setNivelIA] = useState<1 | 2 | 3>(nivelInicialIA);
   const [rachaIA, setRachaIA] = useState(0);
   const bioCoresActivos = bioCores.filter(Boolean).length;
   const progresoPct = Math.round(((pos + 1) / TOTAL_NATURAE) * 100);
   const modalAbierto = Boolean(preguntaActiva) || victoria || mostrarGuia;
+
+  const normalizarClavePregunta = useCallback((texto: string) => {
+    return texto
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }, []);
+
+  const encolarPreguntaIANueva = useCallback(
+    (item: PreguntaCienciasNaturae) => {
+      const clave = normalizarClavePregunta(item.pregunta);
+      if (!clave || preguntasUsadasRef.current.has(clave)) return;
+      const yaEnCola = colaNaturaeIARef.current.some(
+        (q) => normalizarClavePregunta(q.pregunta) === clave,
+      );
+      if (!yaEnCola) {
+        colaNaturaeIARef.current.push(item);
+      }
+    },
+    [normalizarClavePregunta],
+  );
 
   // Inicia y limpia el sonido ambiental de naturaleza al entrar/salir de Naturae
   useEffect(() => {
@@ -383,6 +408,7 @@ export default function TableroNaturae({
 
   useEffect(() => {
     colaNaturaeIARef.current = [];
+    preguntasUsadasRef.current = new Set();
     qIndexRef.current = 0;
     audioIndexRef.current = 0;
     turnoRetoRef.current = 0;
@@ -391,7 +417,7 @@ export default function TableroNaturae({
       const lista = await obtenerBancoOfflineNaturae(bankTexto);
       lista.forEach((item) => {
         if (item?.pregunta) {
-          colaNaturaeIARef.current.push(item);
+          encolarPreguntaIANueva(item);
         }
       });
     };
@@ -407,7 +433,7 @@ export default function TableroNaturae({
       body: JSON.stringify({
         action: 'preparar-tablero',
         planeta: 'Naturae',
-        nivelActual: 1,
+        nivelActual: nivelInicialIA,
       }),
     })
       .then((r) => r.json())
@@ -428,7 +454,7 @@ export default function TableroNaturae({
               explicacionBreve?: string;
             }) => {
               if (p?.enunciado && Array.isArray(p?.opciones)) {
-                colaNaturaeIARef.current.push({
+                encolarPreguntaIANueva({
                   tipo: 'texto',
                   pregunta: p.enunciado,
                   tema: p.etiquetaNivel || 'Tutor IA · Ciencias',
@@ -445,7 +471,7 @@ export default function TableroNaturae({
       .catch(() => {
         void cargarOffline();
       });
-  }, [bankTexto]);
+  }, [bankTexto, nivelInicialIA, encolarPreguntaIANueva]);
 
   const guardarProgreso = useCallback(
     async (okCount: number, totalCount: number) => {
@@ -474,23 +500,64 @@ export default function TableroNaturae({
         bankAudio.length > 0 &&
         (preferirAudio || turnoRetoRef.current % 3 === 0);
 
-      let nextQ: PreguntaCienciasNaturae;
+      const tomarSinRepetir = (fuente: PreguntaCienciasNaturae[], idxRef: { current: number }) => {
+        for (let intentos = 0; intentos < fuente.length; intentos++) {
+          const candidata = fuente[idxRef.current % fuente.length];
+          idxRef.current += 1;
+          if (!preguntasUsadasRef.current.has(normalizarClavePregunta(candidata.pregunta))) {
+            return candidata;
+          }
+        }
+        return null;
+      };
+
+      const tomarDeColaIA = () => {
+        while (colaNaturaeIARef.current.length > 0) {
+          const candidata = colaNaturaeIARef.current.shift()!;
+          if (!preguntasUsadasRef.current.has(normalizarClavePregunta(candidata.pregunta))) {
+            return candidata;
+          }
+        }
+        return null;
+      };
+
+      let nextQ: PreguntaCienciasNaturae | null = null;
+      const fuenteTexto = bankTexto.length > 0 ? bankTexto : bank;
+
       if (tocaAudio) {
-        nextQ = bankAudio[audioIndexRef.current % bankAudio.length];
-        audioIndexRef.current += 1;
-      } else {
-        const pregCola = colaNaturaeIARef.current.shift();
-        const fuenteTexto = bankTexto.length > 0 ? bankTexto : bank;
-        nextQ = pregCola || fuenteTexto[qIndexRef.current % fuenteTexto.length];
-        if (!pregCola) qIndexRef.current += 1;
+        nextQ = tomarSinRepetir(bankAudio, audioIndexRef);
       }
+
+      if (!nextQ) {
+        // Alterna banco curado del nivel (turnos impares) y preguntas nuevas de IA (turnos pares)
+        // garantizando máxima variedad y 0 repeticiones en la partida.
+        const preferirBancoCurado = turnoRetoRef.current % 2 === 1;
+        if (preferirBancoCurado) {
+          nextQ = tomarSinRepetir(fuenteTexto, qIndexRef) || tomarDeColaIA();
+        } else {
+          nextQ = tomarDeColaIA() || tomarSinRepetir(fuenteTexto, qIndexRef);
+        }
+      }
+
+      if (!nextQ && bankAudio.length > 0) {
+        nextQ = tomarSinRepetir(bankAudio, audioIndexRef);
+      }
+
+      // Solo si se agotaron absolutamente todas las preguntas del nivel (>22 retos), reinicia el ciclo
+      if (!nextQ) {
+        preguntasUsadasRef.current.clear();
+        nextQ = fuenteTexto[qIndexRef.current % fuenteTexto.length];
+        qIndexRef.current += 1;
+      }
+
+      preguntasUsadasRef.current.add(normalizarClavePregunta(nextQ.pregunta));
 
       setEsJefeFinal(boss);
       setOpcionElegida(null);
       setEstadoPregunta('esperando');
       setPreguntaActiva(nextQ);
     },
-    [bank, bankTexto, bankAudio],
+    [bank, bankTexto, bankAudio, normalizarClavePregunta],
   );
 
   const handleIniciarSalto = useCallback(() => {
@@ -592,7 +659,7 @@ export default function TableroNaturae({
             void cachearPackIAOffline('Naturae', data);
             if (data.nuevoNivel) setNivelIA(data.nuevoNivel);
             if (data.nuevaPregunta?.enunciado && Array.isArray(data.nuevaPregunta.opciones)) {
-              colaNaturaeIARef.current.unshift({
+              encolarPreguntaIANueva({
                 tipo: 'texto',
                 pregunta: data.nuevaPregunta.enunciado,
                 tema: data.etiquetaNivel || 'Tutor IA · Ciencias',
@@ -606,7 +673,17 @@ export default function TableroNaturae({
         })
         .catch(() => {});
     }
-  }, [preguntaActiva, opcionElegida, estadoPregunta, totalPreguntas, aciertos, rachaIA, user?.name, nivelIA]);
+  }, [
+    preguntaActiva,
+    opcionElegida,
+    estadoPregunta,
+    totalPreguntas,
+    aciertos,
+    rachaIA,
+    user?.name,
+    nivelIA,
+    encolarPreguntaIANueva,
+  ]);
 
   const handleContinuarPregunta = useCallback(() => {
     const ok = estadoPregunta === 'correcta';

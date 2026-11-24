@@ -16,6 +16,13 @@ Coloca aquí los clips de audio locales correspondientes a las preguntas de **Es
 | `guacharo.mp3` | Guácharo (*Steatornis caripensis*) | Cuevas y bosques húmedos montañosos de Venezuela |
 | `chiguire.mp3` | Chigüire (*Hydrochoerus hydrochaeris*) | Humedales, ríos y lagunas de Venezuela |
 
+## Archivos esperados — Nivel 12 (Nivel 3 de Naturae)
+| Archivo | Animal | Ecosistema / Referencia |
+| --- | --- | --- |
+| `jaguar.mp3` | Jaguar (*Panthera onca*) | Selvas húmedas y montañas tropicales de Venezuela |
+| `colibri.mp3` | Colibrí (*Trochilidae*) | Jardines y bosques nublados del Estado Aragua |
+| `rana-arboricola.mp3` | Rana arborícola (*Hylidae*) | Bosques nublados y quebradas húmedas de Aragua |
+
 ## Especificaciones recomendadas
 - **Formato:** `.mp3` (96–128 kbps).
 - **Duración:** 3 a 6 segundos claros y sin ruido de fondo excesivo.

@@ -2,12 +2,10 @@
  * Banco pedagógico modular del Planeta Naturae (Bosque Cósmico).
  * Público objetivo: niños de 10 a 12 años (5.º y 6.º de primaria — Estado Aragua).
  *
- * Escalado por niveles:
- *  - Nivel 10 (Nivel 1 · Primeros pasos): AMPLIADO (12 preguntas de texto + 6 retos auditivos:
- *    3 de Fauna del Estado Aragua y 3 de Fauna General).
- *  - Nivel 11 (Nivel 2 · En camino): AMPLIADO (12 preguntas de texto + 6 retos auditivos:
- *    3 de Fauna del Estado Aragua y 3 de Fauna General).
- *  - Nivel 12 (Nivel 3 · Desafío final): Base migrada lista para ampliar en el siguiente paso.
+ * Escalado completo por niveles (66 preguntas únicas totales):
+ *  - Nivel 10 (Nivel 1 · Primeros pasos): 16 texto + 6 escucha (3 Aragua + 3 General) = 22 preguntas.
+ *  - Nivel 11 (Nivel 2 · En camino):      16 texto + 6 escucha (3 Aragua + 3 General) = 22 preguntas.
+ *  - Nivel 12 (Nivel 3 · Desafío final):  16 texto + 6 escucha (3 Aragua + 3 General) = 22 preguntas.
  */
 
 export type TipoPreguntaNaturae = 'texto' | 'audio_animal';
@@ -183,6 +181,50 @@ export const PREGUNTAS_TEXTO_NIVEL_10: PreguntaCienciasNaturae[] = [
     pista: 'Fíjate en los prefijos: "uni" significa uno y "pluri" significa muchos.',
     explicacionBreve:
       'Las bacterias son unicelulares (una sola célula), mientras que los animales, las plantas y nosotros somos pluricelulares.',
+  },
+  {
+    id: 'nat-10-txt-13',
+    tipo: 'texto',
+    pregunta: '¿Qué nombre recibe el árbol emblemático de Venezuela famoso por sus flores amarillas brillantes?',
+    tema: 'Flora Venezolana',
+    opciones: ['El Araguaney', 'El Pino nórdico', 'El Roble europeo', 'El Baobab africano'],
+    correcta: 0,
+    pista: 'Es el Árbol Nacional de Venezuela y florece de color amarillo intenso tras las primeras lluvias.',
+    explicacionBreve:
+      'El Araguaney (Handroanthus chrysanthus) es el Árbol Nacional de Venezuela y embellece parques, cerros y avenidas de Aragua cada año.',
+  },
+  {
+    id: 'nat-10-txt-14',
+    tipo: 'texto',
+    pregunta: '¿Cómo se reproducen la mayoría de las aves, reptiles y peces?',
+    tema: 'Reproducción Animal',
+    opciones: ['Mediante huevos (ovíparos)', 'Por semillas en la tierra', 'Dividiéndose en dos como bacterias', 'Por esporas como los helechos'],
+    correcta: 0,
+    pista: 'Sus crías se desarrollan dentro de una cáscara o membrana antes de nacer.',
+    explicacionBreve:
+      'Los animales ovíparos ponen huevos donde el embrión se nutre y protege hasta el momento de la eclosión.',
+  },
+  {
+    id: 'nat-10-txt-15',
+    tipo: 'texto',
+    pregunta: '¿Qué parte de la flor contiene el polen necesario para la reproducción de la planta?',
+    tema: 'Biología Vegetal',
+    opciones: ['Los estambres', 'Las espinas', 'Las raíces aéreas', 'La corteza'],
+    correcta: 0,
+    pista: 'Son pequeños filamentos con polvillo amarillo en el centro de la flor.',
+    explicacionBreve:
+      'Los estambres producen el polen, que es transportado por el viento o insectos polinizadores para formar semillas y frutos.',
+  },
+  {
+    id: 'nat-10-txt-16',
+    tipo: 'texto',
+    pregunta: '¿Cuál de estos animales es un invertebrado porque no tiene huesos ni columna vertebral?',
+    tema: 'Reino Animal',
+    opciones: ['La mariposa', 'La iguana', 'El turpial', 'La tortuga'],
+    correcta: 0,
+    pista: 'Es un insecto con seis patas y alas cubiertas de escamas diminutas.',
+    explicacionBreve:
+      'Los insectos como la mariposa pertenecen al grupo de los artrópodos invertebrados, con un exoesqueleto ligero en lugar de columna vertebral.',
   },
 ];
 
@@ -444,6 +486,55 @@ export const PREGUNTAS_TEXTO_NIVEL_11: PreguntaCienciasNaturae[] = [
     explicacionBreve:
       'Los bosques nublados actúan como esponjas naturales: regulan el caudal de los ríos, filtran el agua y protegen el suelo contra la erosión.',
   },
+  {
+    id: 'nat-11-txt-13',
+    tipo: 'texto',
+    pregunta: '¿Qué nombre recibe la caída del agua desde las nubes hacia la tierra en forma de lluvia o granizo?',
+    tema: 'Ciclo del Agua',
+    opciones: ['Precipitación', 'Evaporación', 'Germinación', 'Respiración'],
+    correcta: 0,
+    pista: 'Sucede cuando las gotas dentro de las nubes se vuelven demasiado pesadas para flotar.',
+    explicacionBreve:
+      'La precipitación devuelve el agua de las nubes a montañas, ríos y océanos, completando el ciclo hidrológico.',
+  },
+  {
+    id: 'nat-11-txt-14',
+    tipo: 'texto',
+    pregunta: '¿Qué sistema del cuerpo humano recibe información de los sentidos y coordina nuestros movimientos?',
+    tema: 'Cuerpo Humano',
+    opciones: ['El sistema nervioso', 'El sistema óseo únicamente', 'El sistema digestivo', 'El sistema urinario'],
+    correcta: 0,
+    pista: 'Su órgano central es el cerebro, conectado con los nervios de todo el cuerpo.',
+    explicacionBreve:
+      'El sistema nervioso procesa señales visuales, auditivas y táctiles a gran velocidad para responder al entorno.',
+  },
+  {
+    id: 'nat-11-txt-15',
+    tipo: 'texto',
+    pregunta: '¿Cómo se llaman los animales capaces de alimentarse tanto de plantas como de carne o insectos?',
+    tema: 'Nutrición Animal',
+    opciones: ['Omnívoros', 'Herbívoros estrictos', 'Descomponedores', 'Autótrofos'],
+    correcta: 0,
+    pista: 'El prefijo "omni" significa "todo", como el oso frontino o el ser humano.',
+    explicacionBreve:
+      'Los omnívoros tienen una dieta variada que incluye vegetales y proteínas animales, lo que les permite adaptarse a distintos ecosistemas.',
+  },
+  {
+    id: 'nat-11-txt-16',
+    tipo: 'texto',
+    pregunta: '¿Cuál es la función principal del esqueleto en el cuerpo humano?',
+    tema: 'Sistema Óseo',
+    opciones: [
+      'Dar soporte al cuerpo, permitir el movimiento y proteger órganos vitales',
+      'Bombear la sangre por las venas',
+      'Transformar la luz solar en alimento',
+      'Producir lluvia dentro del organismo',
+    ],
+    correcta: 0,
+    pista: 'Piensa en cómo las costillas cuidan el corazón y los pulmones, y el cráneo protege al cerebro.',
+    explicacionBreve:
+      'Los huesos sostienen el cuerpo, trabajan junto a los músculos para movernos y resguardan órganos delicados como el cerebro y el corazón.',
+  },
 ];
 
 /* ───────────── NIVEL 11 · ESCUCHA: FAUNA DEL ESTADO ARAGUA (3) ───────────── */
@@ -564,9 +655,9 @@ export const PREGUNTAS_FAUNA_GENERAL_NIVEL_11: PreguntaCienciasNaturae[] = [
   },
 ];
 
-/* ────────── NIVEL 12 (BASE MIGRADA PARA ESCALAR EN EL PRÓXIMO PASO) ────────── */
+/* ────────────────────── NIVEL 12 · PREGUNTAS DE TEXTO (16) ────────────────────── */
 
-export const PREGUNTAS_NIVEL_12_BASE: PreguntaCienciasNaturae[] = [
+export const PREGUNTAS_TEXTO_NIVEL_12: PreguntaCienciasNaturae[] = [
   {
     id: 'nat-12-txt-01',
     tipo: 'texto',
@@ -611,6 +702,271 @@ export const PREGUNTAS_NIVEL_12_BASE: PreguntaCienciasNaturae[] = [
     explicacionBreve:
       'La atmósfera regula la temperatura del planeta, provee oxígeno y filtra radiación ultravioleta mediante la capa de ozono.',
   },
+  {
+    id: 'nat-12-txt-05',
+    tipo: 'texto',
+    pregunta: '¿Cuánto tiempo tarda aproximadamente la Tierra en completar su movimiento de traslación alrededor del Sol?',
+    tema: 'Movimientos Terrestres',
+    opciones: ['24 horas', '365 días (un año)', '28 días', '12 horas'],
+    correcta: 1,
+    pista: 'Es la duración exacta de un año en nuestro calendario.',
+    explicacionBreve:
+      'La Tierra tarda 365 días y unas 6 horas en dar una vuelta completa alrededor del Sol, originando las estaciones en distintas regiones.',
+  },
+  {
+    id: 'nat-12-txt-06',
+    tipo: 'texto',
+    pregunta: '¿Qué fuerza natural mantiene a los planetas girando en órbita alrededor del Sol y nos mantiene sobre el suelo?',
+    tema: 'Fuerzas del Universo',
+    opciones: ['La gravedad', 'La evaporación', 'La fotosíntesis', 'La erosión'],
+    correcta: 0,
+    pista: 'Es la atracción invisible que ejercen los cuerpos con gran masa.',
+    explicacionBreve:
+      'La gravedad atrae los objetos hacia el centro de la Tierra y mantiene unidos a los planetas y lunas en el Sistema Solar.',
+  },
+  {
+    id: 'nat-12-txt-07',
+    tipo: 'texto',
+    pregunta: '¿Qué energía renovable aprovecha la fuerza del viento mediante grandes molinos o aerogeneradores?',
+    tema: 'Energías Limpias',
+    opciones: ['Energía eólica', 'Energía petrolera', 'Energía del carbón', 'Energía de gas fósil'],
+    correcta: 0,
+    pista: 'Su nombre viene de Eolo, el antiguo dios mitológico del viento.',
+    explicacionBreve:
+      'La energía eólica transforma el movimiento del viento en electricidad sin emitir gases contaminantes.',
+  },
+  {
+    id: 'nat-12-txt-08',
+    tipo: 'texto',
+    pregunta: '¿Qué ocurre durante un eclipse solar visto desde la Tierra?',
+    tema: 'Astronomía',
+    opciones: [
+      'La Luna se interpone entre el Sol y la Tierra proyectando su sombra',
+      'Marte choca con la Luna',
+      'El Sol se apaga durante un mes',
+      'La Tierra deja de girar por completo',
+    ],
+    correcta: 0,
+    pista: 'Los tres astros se alinean y nuestro satélite natural cubre parcialmente o totalmente el disco solar.',
+    explicacionBreve:
+      'En un eclipse solar, la Luna pasa justo entre el Sol y la Tierra bloqueando la luz solar en una franja del planeta.',
+  },
+  {
+    id: 'nat-12-txt-09',
+    tipo: 'texto',
+    pregunta: '¿Cuál es el satélite natural de la Tierra que influye directamente en las mareas de los océanos?',
+    tema: 'Sistema Tierra-Luna',
+    opciones: ['La Luna', 'Fobos', 'Titán', 'Europa'],
+    correcta: 0,
+    pista: 'La vemos cambiar de fases cada noche en el cielo (nueva, creciente, llena y menguante).',
+    explicacionBreve:
+      'La atracción gravitatoria de la Luna sobre los océanos provoca el ascenso y descenso periódico de las mareas.',
+  },
+  {
+    id: 'nat-12-txt-10',
+    tipo: 'texto',
+    pregunta: '¿Qué práctica ciudadana de las "3R" consiste en transformar vidrio, papel o plástico usado en nuevos materiales?',
+    tema: 'Ecología y Sostenibilidad',
+    opciones: ['Reciclar', 'Desperdiciar', 'Contaminar', 'Deforestar'],
+    correcta: 0,
+    pista: 'Forma parte de Reducir, Reutilizar y ...',
+    explicacionBreve:
+      'Reciclar reduce la basura en vertederos, ahorra energía y disminuye la extracción de materias primas de la naturaleza.',
+  },
+  {
+    id: 'nat-12-txt-11',
+    tipo: 'texto',
+    pregunta: '¿Cuál es el planeta más grande del Sistema Solar, famoso por su Gran Mancha Roja?',
+    tema: 'Sistema Solar',
+    opciones: ['Marte', 'Júpiter', 'Mercurio', 'Venus'],
+    correcta: 1,
+    pista: 'Es un gigante gaseoso con decenas de lunas.',
+    explicacionBreve:
+      'Júpiter es el planeta de mayor tamaño y masa del Sistema Solar; su Gran Mancha Roja es una tormenta gigantesca.',
+  },
+  {
+    id: 'nat-12-txt-12',
+    tipo: 'texto',
+    pregunta: '¿Qué nombre recibe el conjunto de todas las aguas del planeta Tierra (océanos, ríos, lagos y glaciares)?',
+    tema: 'Capas de la Tierra',
+    opciones: ['Hidrosfera', 'Atmósfera', 'Núcleo metálico', 'Corteza volcánica'],
+    correcta: 0,
+    pista: 'El prefijo "hidro" se refiere siempre al agua.',
+    explicacionBreve:
+      'La hidrosfera abarca toda el agua líquida, sólida y en vapor presente en la Tierra, cubriendo cerca del 70% de su superficie.',
+  },
+  {
+    id: 'nat-12-txt-13',
+    tipo: 'texto',
+    pregunta: '¿Por qué el Paso Portachuelo en el Parque Nacional Henri Pittier (Aragua) es famoso a nivel mundial?',
+    tema: 'Biodiversidad de Aragua',
+    opciones: [
+      'Es un corredor clave por donde migran miles de aves e insectos cada año',
+      'Es un desierto de nieve perpetua',
+      'Es un volcán submarino activo',
+      'Es el lugar sin árboles más grande de América',
+    ],
+    correcta: 0,
+    pista: 'Está en la montaña aragüeña y atrae científicos de todo el planeta para estudiar aves migratorias.',
+    explicacionBreve:
+      'El Paso Portachuelo en Aragua es uno de los corredores migratorios de aves, mariposas e insectos más estudiados del trópico.',
+  },
+  {
+    id: 'nat-12-txt-14',
+    tipo: 'texto',
+    pregunta: '¿Qué cambio de estado ocurre cuando el hielo sólido se derrite al calentarse y pasa a agua líquida?',
+    tema: 'Estados de la Materia',
+    opciones: ['Fusión', 'Solidificación', 'Condensación', 'Sublimación inversa'],
+    correcta: 0,
+    pista: 'Es lo opuesto a la congelación o solidificación.',
+    explicacionBreve:
+      'Durante la fusión, un sólido absorbe calor y sus partículas ganan movilidad hasta convertirse en líquido.',
+  },
+  {
+    id: 'nat-12-txt-15',
+    tipo: 'texto',
+    pregunta: '¿Qué consecuencia provoca el exceso de gases de efecto invernadero liberados por fábricas y vehículos?',
+    tema: 'Cambio Climático',
+    opciones: [
+      'Aumenta la temperatura promedio del planeta (calentamiento global)',
+      'Desaparece la gravedad terrestre',
+      'Se detiene el movimiento de rotación',
+      'Convierte la atmósfera en hielo sólido',
+    ],
+    correcta: 0,
+    pista: 'Esos gases atrapan más calor del necesario dentro de la atmósfera.',
+    explicacionBreve:
+      'El exceso de CO2 y otros gases intensifica el efecto invernadero, alterando climas, lluvias y ecosistemas en todo el planeta.',
+  },
+  {
+    id: 'nat-12-txt-16',
+    tipo: 'texto',
+    pregunta: '¿Qué tipo de energía utiliza la fuerza de la caída del agua en represas para generar electricidad en Venezuela?',
+    tema: 'Energías Renovables',
+    opciones: ['Energía hidroeléctrica', 'Energía geotérmica volcánica', 'Energía de carbón', 'Energía nuclear'],
+    correcta: 0,
+    pista: 'Combina las palabras "hidro" (agua) y "eléctrica".',
+    explicacionBreve:
+      'Las centrales hidroeléctricas usan la fuerza de ríos caudalosos para mover turbinas y producir electricidad renovable.',
+  },
+];
+
+/* ───────────── NIVEL 12 · ESCUCHA: FAUNA DEL ESTADO ARAGUA (3) ───────────── */
+
+export const PREGUNTAS_FAUNA_ARAGUA_NIVEL_12: PreguntaCienciasNaturae[] = [
+  {
+    id: 'nat-12-aud-aragua-01',
+    tipo: 'audio_animal',
+    categoriaFauna: 'aragua',
+    pregunta: 'Escucha este rugido grave y seco entre la selva nublada venezolana. ¿Qué gran felino americano es?',
+    tema: 'Fauna de Aragua · Escucha',
+    opciones: ['Jaguar', 'Gato doméstico', 'Lobo marino', 'Oso hormiguero'],
+    correcta: 0,
+    pista: 'Es el felino más grande de América, de pelaje dorado con manchas en roseta y gran nadador.',
+    explicacionBreve:
+      'El jaguar (Panthera onca) es un depredador clave para el equilibrio ecológico de las selvas venezolanas y su conservación es prioritaria.',
+    audioSrc: '/audio/fauna/aragua/jaguar.mp3',
+    imagenSrc: '/images/fauna/aragua/jaguar.jpg',
+    animalNombre: 'Jaguar',
+    nombreCientifico: 'Panthera onca',
+    habitat: 'Selvas húmedas, montañas y bosques tropicales de Venezuela',
+    descripcionSonido: 'Gruñido profundo, ronco y repetitivo como una sierra grave en la selva.',
+  },
+  {
+    id: 'nat-12-aud-aragua-02',
+    tipo: 'audio_animal',
+    categoriaFauna: 'aragua',
+    pregunta: 'Escucha este zumbido rápido acompañado de trinos diminutos junto a las flores de Aragua. ¿Qué ave es?',
+    tema: 'Fauna de Aragua · Escucha',
+    opciones: ['Colibrí', 'Cóndor', 'Buitre negro', 'Flamenco'],
+    correcta: 0,
+    pista: 'Es una de las aves más pequeñas del mundo y puede volar hacia atrás batiendo rapidísimo sus alas.',
+    explicacionBreve:
+      'Los colibríes (Trochilidae) son polinizadores esenciales de las selvas de Aragua; el rápido aleteo produce su inconfundible zumbido.',
+    audioSrc: '/audio/fauna/aragua/colibri.mp3',
+    imagenSrc: '/images/fauna/aragua/colibri.jpg',
+    animalNombre: 'Colibrí',
+    nombreCientifico: 'Trochilidae',
+    habitat: 'Jardines, bosques nublados y parques del Estado Aragua',
+    descripcionSonido: 'Zumbido vibrante de aleteo veloz con pequeños chirridos agudos.',
+  },
+  {
+    id: 'nat-12-aud-aragua-03',
+    tipo: 'audio_animal',
+    categoriaFauna: 'aragua',
+    pregunta: 'Escucha este canto nocturno agudo entre las hojas húmedas del bosque nublado de Aragua. ¿Qué pequeño anfibio es?',
+    tema: 'Fauna de Aragua · Escucha',
+    opciones: ['Rana arborícola', 'Iguana verde', 'Pez globo', 'Caimán'],
+    correcta: 0,
+    pista: 'Tiene ventosas diminutas en los dedos para trepar hojas y ramas húmedas durante la noche.',
+    explicacionBreve:
+      'Las ranas arborícolas habitan los bosques húmedos de Aragua y son bioindicadoras: su presencia demuestra que el ecosistema está sano.',
+    audioSrc: '/audio/fauna/aragua/rana-arboricola.mp3',
+    imagenSrc: '/images/fauna/aragua/rana-arboricola.jpg',
+    animalNombre: 'Rana arborícola',
+    nombreCientifico: 'Hylidae',
+    habitat: 'Bosques nublados y quebradas húmedas de Aragua',
+    descripcionSonido: 'Silbidos cortos, agudos y repetitivos entre las ramas tras la lluvia.',
+  },
+];
+
+/* ─────────────── NIVEL 12 · ESCUCHA: FAUNA GENERAL (3) ─────────────── */
+
+export const PREGUNTAS_FAUNA_GENERAL_NIVEL_12: PreguntaCienciasNaturae[] = [
+  {
+    id: 'nat-12-aud-gen-01',
+    tipo: 'audio_animal',
+    categoriaFauna: 'general',
+    pregunta: 'Escucha este barrito potente y agudo. ¿Qué gigante mamífero terrestre produce este sonido?',
+    tema: 'Fauna General · Escucha',
+    opciones: ['Elefante', 'Jirafa', 'Hipopótamo enano', 'Ciervo'],
+    correcta: 0,
+    pista: 'Usa su larga trompa para emitir este sonido cuando saluda a su manada o da una señal de alerta.',
+    explicacionBreve:
+      'El elefante se comunica tanto con barritos audibles como con vibraciones muy graves que viajan por el suelo a kilómetros.',
+    audioSrc: '/audio/fauna/general/elefante.mp3',
+    imagenSrc: '/images/fauna/general/elefante.jpg',
+    animalNombre: 'Elefante',
+    nombreCientifico: 'Elephantidae',
+    habitat: 'Sabanas y bosques tropicales de África y Asia',
+    descripcionSonido: 'Barrito resonante y metálico parecido a una trompeta potente.',
+  },
+  {
+    id: 'nat-12-aud-gen-02',
+    tipo: 'audio_animal',
+    categoriaFauna: 'general',
+    pregunta: 'Escucha este canto profundo y melódico que viaja por kilómetros bajo el océano. ¿Qué animal marino es?',
+    tema: 'Fauna General · Escucha',
+    opciones: ['Ballena jorobada', 'Pulpo común', 'Cangrejo azul', 'Caballito de mar'],
+    correcta: 0,
+    pista: 'Es uno de los mamíferos más grandes del planeta y sus cantos submarinos son famosos por su complejidad.',
+    explicacionBreve:
+      'Las ballenas jorobadas (Megaptera novaeangliae) emiten secuencias largas de notas graves y agudas que recorren grandes distancias en el mar.',
+    audioSrc: '/audio/fauna/general/ballena.mp3',
+    imagenSrc: '/images/fauna/general/ballena.jpg',
+    animalNombre: 'Ballena jorobada',
+    nombreCientifico: 'Megaptera novaeangliae',
+    habitat: 'Océanos de todo el planeta (migraciones marinas)',
+    descripcionSonido: 'Largo canto submarino resonante con notas graves y melodiosas.',
+  },
+  {
+    id: 'nat-12-aud-gen-03',
+    tipo: 'audio_animal',
+    categoriaFauna: 'general',
+    pregunta: 'Escucha este chillido agudo que desciende desde lo alto de las montañas. ¿Qué ave rapaz estás oyendo?',
+    tema: 'Fauna General · Escucha',
+    opciones: ['Águila', 'Gallina', 'Pato silvestre', 'Pingüino'],
+    correcta: 0,
+    pista: 'Tiene una vista extraordinaria, grandes alas planeadoras y garras fuertes.',
+    explicacionBreve:
+      'Las águilas aprovechan corrientes térmicas de aire para planear a gran altura y usan llamados agudos para comunicarse con su pareja.',
+    audioSrc: '/audio/fauna/general/aguila.mp3',
+    imagenSrc: '/images/fauna/general/aguila.jpg',
+    animalNombre: 'Águila',
+    nombreCientifico: 'Accipitridae',
+    habitat: 'Montañas, cañones y bosques abiertos',
+    descripcionSonido: 'Chillido agudo, claro y penetrante desde las alturas.',
+  },
 ];
 
 export const PREGUNTAS_NATURAE_POR_NIVEL: Record<number, PreguntaCienciasNaturae[]> = {
@@ -624,7 +980,11 @@ export const PREGUNTAS_NATURAE_POR_NIVEL: Record<number, PreguntaCienciasNaturae
     ...PREGUNTAS_FAUNA_ARAGUA_NIVEL_11,
     ...PREGUNTAS_FAUNA_GENERAL_NIVEL_11,
   ],
-  12: [...PREGUNTAS_NIVEL_12_BASE],
+  12: [
+    ...PREGUNTAS_TEXTO_NIVEL_12,
+    ...PREGUNTAS_FAUNA_ARAGUA_NIVEL_12,
+    ...PREGUNTAS_FAUNA_GENERAL_NIVEL_12,
+  ],
 };
 
 /** Algoritmo Fisher-Yates para barajar preguntas sin mutar el banco original. */
