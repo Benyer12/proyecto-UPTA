@@ -33,6 +33,8 @@ import {
   subscribeNaturaeAmbient,
 } from '../../lib/ambient-audio';
 import SoundTogglePill from '../../components/SoundTogglePill';
+import EasyReadingTogglePill from '../../components/EasyReadingTogglePill';
+import { useModalEscape } from '../../lib/hooks/useModalEscape';
 import Dado3D from './Dado3D';
 import ModalRetoNaturae from './naturae/ModalRetoNaturae';
 import {
@@ -364,12 +366,39 @@ export default function TableroNaturae({
   const turnoRetoRef = useRef(0);
   const colaNaturaeIARef = useRef<PreguntaCienciasNaturae[]>([]);
   const preguntasUsadasRef = useRef<Set<string>>(new Set());
-  const nivelInicialIA: 1 | 2 | 3 = levelId === 12 ? 3 : levelId === 11 ? 2 : 1;
+  const walkTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const nivelInicialIA: 1 | 2 | 3 = 1;
   const [nivelIA, setNivelIA] = useState<1 | 2 | 3>(nivelInicialIA);
   const [rachaIA, setRachaIA] = useState(0);
   const bioCoresActivos = bioCores.filter(Boolean).length;
   const progresoPct = Math.round(((pos + 1) / TOTAL_NATURAE) * 100);
   const modalAbierto = Boolean(preguntaActiva) || victoria || mostrarGuia;
+
+  useEffect(() => {
+    return () => {
+      if (walkTimerRef.current) clearInterval(walkTimerRef.current);
+    };
+  }, []);
+
+  const handleSalirModalSeguro = useCallback(() => {
+    if (walkTimerRef.current) {
+      clearInterval(walkTimerRef.current);
+      walkTimerRef.current = null;
+    }
+    setPreguntaActiva(null);
+    setOpcionElegida(null);
+    setEstadoPregunta('esperando');
+    setEsJefeFinal(false);
+    setRolling(false);
+    setCaminando(false);
+    setAviso('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
+  }, []);
+
+  useModalEscape({
+    isOpen: mostrarGuia,
+    onEscape: () => setMostrarGuia(false),
+    priority: 'modal',
+  });
 
   const normalizarClavePregunta = useCallback((texto: string) => {
     return texto
@@ -578,16 +607,24 @@ export default function TableroNaturae({
       return;
     }
 
+    if (walkTimerRef.current) {
+      clearInterval(walkTimerRef.current);
+      walkTimerRef.current = null;
+    }
+
     setCaminando(true);
     let step = pos;
-    const timer = setInterval(() => {
+    walkTimerRef.current = setInterval(() => {
       step += 1;
       setPos(step);
       onPositionChange?.(step);
       playStep();
 
       if (step >= destino) {
-        clearInterval(timer);
+        if (walkTimerRef.current) {
+          clearInterval(walkTimerRef.current);
+          walkTimerRef.current = null;
+        }
         setCaminando(false);
         const nodo = NODOS_NATURAE[step];
         if (nodo.tipo === 'biocore') {
@@ -810,6 +847,9 @@ export default function TableroNaturae({
           }}
         >
           <div className="relative text-center pt-0.5 pb-3 border-b border-emerald-300/15">
+            <div className="absolute left-0 top-0">
+              <EasyReadingTogglePill compact />
+            </div>
             <div className="absolute right-0 top-0">
               <SoundTogglePill />
             </div>
@@ -829,7 +869,7 @@ export default function TableroNaturae({
             </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#00FF88]/40 bg-[#022C22]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0]">
-                <span>Nivel {levelId} · Ciencias</span>
+                <span>Nivel 1 · Ciencias</span>
               </div>
               <button
                 type="button"
@@ -848,7 +888,7 @@ export default function TableroNaturae({
           </div>
 
           <div
-            className="relative my-2.5 py-4 rounded-2xl liquid-glass-pill flex flex-col items-center justify-center overflow-hidden"
+            className="relative my-2.5 py-4 rounded-2xl liquid-glass-pill flex flex-col items-center justify-center overflow-hidden shrink-0"
             style={{
               background:
                 'radial-gradient(circle at 50% 45%, rgba(16, 185, 129, 0.24) 0%, rgba(2, 44, 34, 0.58) 70%, rgba(1, 20, 16, 0.78) 100%)',
@@ -976,6 +1016,7 @@ export default function TableroNaturae({
             onElegirOpcion={setOpcionElegida}
             onConfirmar={handleConfirmarPregunta}
             onContinuar={handleContinuarPregunta}
+            onSafeExit={handleSalirModalSeguro}
           />
         )}
       </AnimatePresence>

@@ -77,8 +77,6 @@ export const MOCK_PLANETS: Planet[] = [
         tutorDescription: 'El estudiante explorará los reinos de la naturaleza, las características de los seres vivos y su clasificación.',
         levels: [
           { id: 10, courseId: 4, name: 'Nivel 1', description: 'Primeros pasos', order: 1, isBoss: false },
-          { id: 11, courseId: 4, name: 'Nivel 2', description: 'En camino', order: 2, isBoss: false },
-          { id: 12, courseId: 4, name: 'Nivel 3', description: 'Desafío final', order: 3, isBoss: true },
         ],
       },
     ],
