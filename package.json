@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/react": "^1.1.10",
     "@pdfslick/react": "^4.0.3",
     "@powersync/react": "^1.10.0",
     "@powersync/web": "^1.38.6",

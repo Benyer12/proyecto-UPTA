@@ -7,6 +7,7 @@ import GlassTooltip from '../../components/ui/GlassTooltip';
 import { OrbitalSpinner } from '../../components/ui/PanelSkeletons';
 import LottieAnimation from '../../components/ui/LottieAnimation';
 import ThemeToggleLottie from '../../components/ui/ThemeToggleLottie';
+import CallChip, { type CallChipStatus } from '../../components/ui/CallChip';
 import googleCloudAnimationData from '../../lib/lottie/google-cloud.json';
 import cloudLoadingAnimationData from '../../lib/lottie/cloud-loading.json';
 import configGearsAnimationData from '../../lib/lottie/config-gears.json';
@@ -125,6 +126,7 @@ export default function ConfiguracionPage() {
   const [downloadingPlus, setDownloadingPlus] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
   const [downloadStep, setDownloadStep] = useState<string | null>(null);
+  const [downloadStatus, setDownloadStatus] = useState<CallChipStatus>('idle');
   const [lastDownloadInfo, setLastDownloadInfo] = useState<{ fecha: string; count: number } | null>(null);
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -224,6 +226,7 @@ export default function ConfiguracionPage() {
   const handleDescargarModoPlus = async () => {
     if (!isAdmin || downloadingPlus || !localDbEnabled) return;
     setDownloadingPlus(true);
+    setDownloadStatus('running');
     setDownloadProgress(5);
     setDownloadStep('Preparando descarga para uso sin internet...');
 
@@ -234,10 +237,12 @@ export default function ConfiguracionPage() {
 
     if (res.ok) {
       setLastDownloadInfo({ fecha: res.fecha, count: res.rutasCacheadas });
+      setDownloadStatus('done');
       setDownloadStep(
-        `Listo: ${res.rutasCacheadas} archivos guardados y copia de seguridad lista en este equipo.`,
+        `${res.rutasCacheadas} archivos guardados y copia lista en este equipo`,
       );
     } else {
+      setDownloadStatus('error');
       setDownloadStep(res.error || 'No se pudo completar la descarga para uso sin internet.');
     }
     setDownloadingPlus(false);
@@ -823,17 +828,38 @@ export default function ConfiguracionPage() {
                         )}
                       </div>
 
-                      {downloadProgress > 0 && (
-                        <div className="space-y-1">
-                          <div className="h-2 w-full rounded-full bg-black/30 overflow-hidden border border-white/10">
-                            <div
-                              className="h-full bg-white transition-all duration-300"
-                              style={{ width: `${downloadProgress}%` }}
-                            />
-                          </div>
-                          {downloadStep && (
-                            <p className="text-xs text-white/80">{downloadStep}</p>
-                          )}
+                      {downloadStatus !== 'idle' && (
+                        <div className="w-full">
+                          <CallChip
+                            icon="file"
+                            name={
+                              downloadStatus === 'done'
+                                ? 'Descarga lista'
+                                : downloadStatus === 'error'
+                                  ? 'Error al descargar'
+                                  : `Descargando ${downloadProgress}%`
+                            }
+                            argument={downloadStep || 'Guardando contenido en este equipo...'}
+                            status={downloadStatus}
+                            expectedMs={4500}
+                            size={38}
+                            radius={12}
+                            color={theme === 'light' ? '#0f172a' : '#f8fafc'}
+                            surfaceColor={
+                              theme === 'light'
+                                ? 'rgba(15, 23, 42, 0.06)'
+                                : 'rgba(255, 255, 255, 0.08)'
+                            }
+                            progressColor="#38bdf8"
+                            progressOpacity={0.22}
+                            doneColor="#22c55e"
+                            errorColor="#ef4444"
+                            washOpacity={0.18}
+                            shake={6}
+                            showTimer
+                            onRetry={() => void handleDescargarModoPlus()}
+                            className="w-full max-w-full border border-white/15"
+                          />
                         </div>
                       )}
 
