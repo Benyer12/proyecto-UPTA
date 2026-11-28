@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { LiquidGlass } from './ui/glasscn/liquid-glass';
 import LiquidGlassSelect, { type LiquidGlassSelectOption } from './LiquidGlassSelect';
 import RoleAvatar from './RoleAvatar';
-import { OrbitalSpinner } from './ui/PanelSkeletons';
+import LatticeLoader from './ui/LatticeLoader';
 import {
   buildGroupReportPdf,
   buildIndividualReportPdf,
@@ -234,10 +234,26 @@ export default function TeacherReportIACard({
 
         {loadingIA && (
           <div className="rounded-2xl border border-[#67E8F9]/25 bg-[#041724]/60 px-5 py-4 flex items-center justify-center">
-            <OrbitalSpinner
-              size="md"
-              preset="pdf"
-              label="Generando diagnóstico IA y preparando vista previa PDFSlick..."
+            <LatticeLoader
+              status="working"
+              label="La IA está generando el diagnóstico"
+              doneLabel="Diagnóstico listo en"
+              errorLabel="Error tras"
+              pattern="orbit"
+              grid={3}
+              shape="round"
+              color="#67E8F9"
+              doneColor="#22c55e"
+              errorColor="#ef4444"
+              cellSize={6}
+              gap={2.5}
+              fontSize={14}
+              step={90}
+              idleOpacity={0.2}
+              glow
+              glowColor="#67E8F9"
+              showTimer
+              className="text-white"
             />
           </div>
         )}
@@ -422,7 +438,7 @@ export default function TeacherReportIACard({
               <div className="pt-2 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                   <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#67E8F9]">
-                    Vista Previa en Vivo (PDFSlick) · Descarga disponible desde la barra superior
+                    Vista Previa en Vivo · Descarga disponible desde la barra superior
                   </span>
                 </div>
                 <PdfSlickReportModal
