@@ -323,6 +323,7 @@ export default function AsignacionesPage() {
               className="lg:col-span-8"
             >
               <LiquidGlass
+                ether
                 blur={5}
                 refraction={8}
                 bezel={0.2}

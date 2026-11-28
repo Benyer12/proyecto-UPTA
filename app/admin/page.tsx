@@ -205,6 +205,7 @@ export default function AdminPage() {
         {/* Hoja cristalina unificada de usuarios activos */}
         <section aria-labelledby="active-users-heading">
           <LiquidGlass
+            ether
             blur={5}
             refraction={8}
             bezel={0.2}

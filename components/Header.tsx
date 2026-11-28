@@ -360,7 +360,7 @@ function GearIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
 const ADMIN_NAV_ITEMS = [
   { href: '/admin', label: 'Roles' },
   { href: '/admin/pendientes', label: 'Pendientes', isPending: true },
-  { href: '/admin/usuarios', label: 'Usuarios' },
+  { href: '/admin/usuarios', label: 'Edición' },
   { href: '/asignaciones', label: 'Asignaciones' },
   { href: '/minijuegos', label: 'Minijuegos' },
 ];

@@ -173,6 +173,7 @@ export default function TeacherReportIACard({
   return (
     <section aria-labelledby="ai-tutor-report-heading">
       <LiquidGlass
+        ether
         blur={5}
         refraction={8}
         bezel={0.2}

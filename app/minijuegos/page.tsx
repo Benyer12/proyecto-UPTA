@@ -539,7 +539,15 @@ export default function MinijuegosPage() {
           renderSelectedGame()
         ) : (
           <section aria-label="Catálogo de 8 minijuegos arcade">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <LiquidGlass
+              ether
+              blur={4}
+              refraction={8}
+              bezel={0.2}
+              saturation={1.1}
+              className="rounded-3xl bg-white/[0.02] border-white/[0.08] p-4 sm:p-5"
+            >
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {catalogo.map((game) => {
                 const unlockedByStars = isStaff || (isStudent && totalStars >= game.requiredStars);
                 const missingStars = Math.max(0, game.requiredStars - totalStars);
@@ -671,6 +679,7 @@ export default function MinijuegosPage() {
                 );
               })}
             </div>
+            </LiquidGlass>
           </section>
         )}
         </div>

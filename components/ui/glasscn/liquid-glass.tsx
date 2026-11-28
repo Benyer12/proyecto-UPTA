@@ -14,6 +14,7 @@ import {
 import { cn } from '../../../app/utils/cn';
 import { useThemeStore } from '../../../lib/theme-store';
 import { useSettingsStore } from '../../../lib/settings-store';
+import LiquidEtherLayer from '../LiquidEtherLayer';
 
 type MapGeometry = {
   width: number;
@@ -125,6 +126,8 @@ export type LiquidGlassProps = HTMLAttributes<HTMLDivElement> & {
   saturation?: number;
   /** Preserves higher frosted opacity in light mode for reading-priority surfaces (e.g. login/forms). */
   readingPriority?: boolean;
+  /** Adds a subtle interactive LiquidEther WebGL fluid layer behind the glass content (disabled in Eco mode). */
+  ether?: boolean;
 };
 
 /**
@@ -140,6 +143,7 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(function
     bezel = 0.34,
     saturation = 1.32,
     readingPriority = false,
+    ether = false,
     className,
     style,
     children,
@@ -275,6 +279,7 @@ export const LiquidGlass = forwardRef<HTMLDivElement, LiquidGlassProps>(function
         }
         {...props}
       >
+        {ether && !isEco && <LiquidEtherLayer />}
         {children}
         {!isEco && (
           <span

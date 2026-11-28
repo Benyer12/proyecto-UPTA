@@ -555,6 +555,7 @@ export default function AdminUsuariosPage() {
 
         {/* Hoja cristalina unificada con barra de búsqueda y filtros integrados */}
         <LiquidGlass
+          ether
           blur={5}
           refraction={8}
           bezel={0.2}
