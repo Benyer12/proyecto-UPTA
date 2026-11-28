@@ -545,9 +545,9 @@ export default function MinijuegosPage() {
               refraction={8}
               bezel={0.2}
               saturation={1.1}
-              className="rounded-3xl bg-white/[0.02] border-white/[0.08] p-4 sm:p-5"
+              className="rounded-3xl bg-white/[0.02] border-white/[0.08] p-3 sm:p-4"
             >
-            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
               {catalogo.map((game) => {
                 const unlockedByStars = isStaff || (isStudent && totalStars >= game.requiredStars);
                 const missingStars = Math.max(0, game.requiredStars - totalStars);
@@ -568,7 +568,7 @@ export default function MinijuegosPage() {
                       refraction={10}
                       bezel={0.22}
                       saturation={1.14}
-                      className={`relative aspect-square w-full rounded-3xl border p-5 flex flex-col justify-between transition-all duration-200 ${
+                      className={`relative min-h-[290px] h-full w-full rounded-3xl border p-4 sm:p-5 flex flex-col justify-between gap-2.5 transition-all duration-200 ${
                         unlockedByStars
                           ? 'bg-white/[0.04] border-white/15 hover:bg-white/[0.08] hover:-translate-y-1'
                           : 'bg-white/[0.02] border-white/10 opacity-90 hover:opacity-100'
@@ -581,9 +581,9 @@ export default function MinijuegosPage() {
                         } as CSSProperties
                       }
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-1.5 min-w-0">
                         <span
-                          className="font-mono text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border"
+                          className="font-mono text-[9.5px] font-bold uppercase tracking-wider px-2 py-1 rounded-full border truncate min-w-0"
                           style={{
                             color: game.accent,
                             backgroundColor: game.bgTint,
@@ -594,7 +594,7 @@ export default function MinijuegosPage() {
                         </span>
 
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-extrabold border ${
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10.5px] font-extrabold border whitespace-nowrap shrink-0 ${
                             unlockedByStars
                               ? 'border-[#FDE68A]/45 bg-[#FDE68A]/12 text-[#FDE68A]'
                               : 'border-white/20 bg-black/40 text-white/85'
