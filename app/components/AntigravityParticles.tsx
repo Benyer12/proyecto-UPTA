@@ -13,6 +13,7 @@ const ALLOWED_ROUTES = [
   '/',
   '/about',
   '/how-to-play',
+  '/minijuegos',
   '/configuracion',
   '/dashboard',
   '/maestro',
