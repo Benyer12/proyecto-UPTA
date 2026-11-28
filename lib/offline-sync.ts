@@ -11,6 +11,14 @@ import type { Planet, StudentProgress } from '../shared/types';
 import { actualizarProgresoUsuario } from '../app/actions/progress';
 import { isLocalDbEnabled } from './settings-store';
 
+export const MAX_STARS_PER_LEVEL = 7;
+
+export function clampLevelStars(val: unknown): number {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(MAX_STARS_PER_LEVEL, Math.floor(n));
+}
+
 export interface SyncStatusState {
   online: boolean;
   pendingCount: number;
@@ -333,26 +341,27 @@ export async function sincronizarPendientesASupabase(): Promise<{
           const usuarioId = String(payload.usuario_id || '');
           const nivelId = Number(payload.nivel_id);
           const completado = Boolean(payload.completado);
-          const estrellas = Number(payload.estrellas) || 0;
+          const estrellas = clampLevelStars(payload.estrellas);
           const ultimaSesion = String(payload.ultima_sesion || new Date().toISOString());
 
           if (usuarioId && Number.isFinite(nivelId)) {
             const { data: existente, error: errFind } = await supabase
               .from('progreso_usuario')
-              .select('id, estrellas')
+              .select('id, estrellas, completado')
               .eq('usuario_id', usuarioId)
               .eq('nivel_id', nivelId)
               .maybeSingle();
 
             if (errFind) throw errFind;
 
-            const estrellasFinales = Math.max(Number(existente?.estrellas) || 0, estrellas);
+            const estrellasFinales = Math.max(clampLevelStars(existente?.estrellas), estrellas);
+            const completadoFinal = Boolean(completado || existente?.completado);
 
             if (existente?.id) {
               const { error: errUpd } = await supabase
                 .from('progreso_usuario')
                 .update({
-                  completado,
+                  completado: completadoFinal,
                   estrellas: estrellasFinales,
                   ultima_sesion: ultimaSesion,
                 })
@@ -362,7 +371,7 @@ export async function sincronizarPendientesASupabase(): Promise<{
               const { error: errIns } = await supabase.from('progreso_usuario').insert({
                 usuario_id: usuarioId,
                 nivel_id: nivelId,
-                completado,
+                completado: completadoFinal,
                 estrellas: estrellasFinales,
                 ultima_sesion: ultimaSesion,
               });
@@ -804,11 +813,11 @@ function buildProgressMap(rows: Array<{ nivel_id: number; completado: boolean | 
 
   rows.forEach((row) => {
     const nivelId = Number(row.nivel_id);
-    const stars = Number(row.estrellas) || 0;
+    const stars = clampLevelStars(row.estrellas);
     const isCompleted = Boolean(Number(row.completado ?? 0)) && row.completado !== false;
 
     const prev = progressMap[nivelId];
-    const mergedStars = prev ? Math.max(prev.stars, stars) : stars;
+    const mergedStars = clampLevelStars(prev ? Math.max(prev.stars, stars) : stars);
     const mergedStatus =
       isCompleted || prev?.status === 'completed' ? 'completed' : 'unlocked';
 
@@ -845,6 +854,21 @@ function buildProgressMap(rows: Array<{ nivel_id: number; completado: boolean | 
   return { progressMap, totalStars };
 }
 
+function sanearFilasProgreso<T extends { id?: string | number; estrellas: number }>(rows: T[]): T[] {
+  const excedidas = rows.filter((r) => Number(r.estrellas) > MAX_STARS_PER_LEVEL && r.id !== undefined);
+  if (excedidas.length > 0 && hayConexionInternet()) {
+    void Promise.allSettled(
+      excedidas.map((r) =>
+        supabase
+          .from('progreso_usuario')
+          .update({ estrellas: MAX_STARS_PER_LEVEL })
+          .eq('id', r.id as string | number),
+      ),
+    );
+  }
+  return rows.map((r) => ({ ...r, estrellas: clampLevelStars(r.estrellas) }));
+}
+
 export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<{
   progressMap: Record<number, StudentProgress>;
   totalStars: number;
@@ -865,7 +889,8 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
 
       if (!error && data) {
         marcarConexionReal(true);
-        const { progressMap, totalStars } = buildProgressMap(data);
+        const saneadas = sanearFilasProgreso(data);
+        const { progressMap, totalStars } = buildProgressMap(saneadas);
         return {
           progressMap,
           totalStars,
@@ -883,7 +908,7 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
       totalStars,
       offlineMode: !hayConexionInternet(),
       errorMessage:
-        'Modo Solo en la Nube activo: se requiere conexión a internet para consultar tu progreso en Supabase.',
+        'Modo Solo en la Nube activo: se requiere conexión a internet para consultar tu progreso.',
     };
   }
 
@@ -897,11 +922,12 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
         .eq('usuario_id', userId);
 
       if (!error && data) {
-        await cacheProgresoInLocal(data as LocalProgresoRow[], userId);
+        const saneadas = sanearFilasProgreso(data);
+        await cacheProgresoInLocal(saneadas as LocalProgresoRow[], userId);
         // Depositar resto de tablas en segundo plano para uso sin conexión
         void depositarSupabaseEnLocal({ usuarioId: userId });
 
-        const { progressMap, totalStars } = buildProgressMap(data);
+        const { progressMap, totalStars } = buildProgressMap(saneadas);
         return {
           progressMap,
           totalStars,
@@ -957,7 +983,7 @@ export async function guardarProgresoHibrido(
   const localEnabled = isLocalDbEnabled();
   const db = localEnabled ? await asegurarPowerSyncListo() : null;
 
-  const estrellasNuevas = Math.max(0, Number(estrellas) || 0);
+  const estrellasNuevas = clampLevelStars(estrellas);
   let estrellasGuardadas = estrellasNuevas;
   let completadoGuardado = completado;
 
@@ -969,8 +995,8 @@ export async function guardarProgresoHibrido(
           [userId, nivelId],
         );
 
-        const prevEstrellas = Number(existing?.estrellas) || 0;
-        // Regla de mejor marca por nivel: nunca se suman intentos repetidos, solo se guarda el máximo alcanzado
+        const prevEstrellas = clampLevelStars(existing?.estrellas);
+        // Regla de mejor marca por nivel: nunca se suman intentos repetidos y nunca excede MAX_STARS_PER_LEVEL
         estrellasGuardadas = Math.max(prevEstrellas, estrellasNuevas);
         completadoGuardado = Boolean(completado || existing?.completado);
 
@@ -1002,7 +1028,7 @@ export async function guardarProgresoHibrido(
 
       if (errSelect) throw errSelect;
 
-      const prevRemotas = Number(existente?.estrellas) || 0;
+      const prevRemotas = clampLevelStars(existente?.estrellas);
       const estrellasFinales = Math.max(prevRemotas, estrellasGuardadas, estrellasNuevas);
       const completadoFinal = Boolean(completadoGuardado || existente?.completado);
 
@@ -1572,7 +1598,10 @@ export async function obtenerDatosMaestroHibrido(tutorId: string): Promise<{
       return {
         totalNiveles: conteoNiveles && conteoNiveles > 0 ? conteoNiveles : 12,
         estudiantes: (resU.data || []) as LocalUsuarioRow[],
-        progreso: (resP.data || []) as LocalProgresoRow[],
+        progreso: ((resP.data || []) as LocalProgresoRow[]).map((p) => ({
+          ...p,
+          estrellas: clampLevelStars(p.estrellas),
+        })),
         offlineMode: false,
       };
     } catch (err) {
@@ -1636,7 +1665,7 @@ export async function obtenerDatosMaestroHibrido(tutorId: string): Promise<{
             usuario_id: String(p.usuario_id),
             nivel_id: Number(p.nivel_id) || 0,
             completado: Number(p.completado ?? 0) !== 0,
-            estrellas: Number(p.estrellas) || 0,
+            estrellas: clampLevelStars(p.estrellas),
             ultima_sesion: p.ultima_sesion || null,
           }));
       }

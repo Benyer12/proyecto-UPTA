@@ -36,9 +36,16 @@ export async function actualizarProgresoUsuario(
       return { success: true };
     }
 
+    const MAX_STARS_PER_LEVEL = 7;
+    const clampStars = (val: unknown) => {
+      const n = Number(val);
+      if (!Number.isFinite(n) || n <= 0) return 0;
+      return Math.min(MAX_STARS_PER_LEVEL, Math.floor(n));
+    };
+
     const estrellasFinales = Math.max(
-      Number(existente?.estrellas) || 0,
-      Math.max(0, Number(estrellas) || 0)
+      clampStars(existente?.estrellas),
+      clampStars(estrellas)
     );
     const completadoFinal = Boolean(completado || existente?.completado);
 
