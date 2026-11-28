@@ -25,7 +25,7 @@ export async function actualizarProgresoUsuario(
     // 1. Verificar si ya existe el registro para este usuario y nivel
     const { data: existente, error: errorBusqueda } = await supabase
       .from('progreso_usuario')
-      .select('id')
+      .select('id, estrellas, completado')
       .eq('usuario_id', userId)
       .eq('nivel_id', nivelId)
       .maybeSingle();
@@ -36,13 +36,19 @@ export async function actualizarProgresoUsuario(
       return { success: true };
     }
 
+    const estrellasFinales = Math.max(
+      Number(existente?.estrellas) || 0,
+      Math.max(0, Number(estrellas) || 0)
+    );
+    const completadoFinal = Boolean(completado || existente?.completado);
+
     if (existente?.id) {
-      // 2A. Actualizar fila existente
+      // 2A. Actualizar fila existente conservando la mejor puntuación del nivel
       await supabase
         .from('progreso_usuario')
         .update({
-          completado: completado,
-          estrellas: estrellas,
+          completado: completadoFinal,
+          estrellas: estrellasFinales,
           ultima_sesion: fechaActual,
         })
         .eq('id', existente.id);
@@ -51,8 +57,8 @@ export async function actualizarProgresoUsuario(
       await supabase.from('progreso_usuario').insert({
         usuario_id: userId,
         nivel_id: nivelId,
-        completado: completado,
-        estrellas: estrellas,
+        completado: completadoFinal,
+        estrellas: estrellasFinales,
         ultima_sesion: fechaActual,
       });
     }

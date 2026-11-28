@@ -957,30 +957,32 @@ export async function guardarProgresoHibrido(
   const localEnabled = isLocalDbEnabled();
   const db = localEnabled ? await asegurarPowerSyncListo() : null;
 
-  let estrellasGuardadas = estrellas;
+  const estrellasNuevas = Math.max(0, Number(estrellas) || 0);
+  let estrellasGuardadas = estrellasNuevas;
+  let completadoGuardado = completado;
 
   if (db) {
     try {
       await db.writeTransaction(async (tx) => {
-        const existing = await tx.getOptional<{ id: string; estrellas: number }>(
-          'SELECT id, estrellas FROM local_progreso_usuario WHERE usuario_id = ? AND nivel_id = ? LIMIT 1',
+        const existing = await tx.getOptional<{ id: string; estrellas: number; completado: number }>(
+          'SELECT id, estrellas, completado FROM local_progreso_usuario WHERE usuario_id = ? AND nivel_id = ? LIMIT 1',
           [userId, nivelId],
         );
 
         const prevEstrellas = Number(existing?.estrellas) || 0;
-        estrellasGuardadas = completado
-          ? prevEstrellas + Math.max(0, Number(estrellas) || 0)
-          : Math.max(prevEstrellas, Number(estrellas) || 0);
+        // Regla de mejor marca por nivel: nunca se suman intentos repetidos, solo se guarda el máximo alcanzado
+        estrellasGuardadas = Math.max(prevEstrellas, estrellasNuevas);
+        completadoGuardado = Boolean(completado || existing?.completado);
 
         if (existing?.id) {
           await tx.execute(
             'UPDATE local_progreso_usuario SET completado = ?, estrellas = ?, ultima_sesion = ? WHERE id = ?',
-            [completado ? 1 : 0, estrellasGuardadas, ahora, existing.id],
+            [completadoGuardado ? 1 : 0, estrellasGuardadas, ahora, existing.id],
           );
         } else {
           await tx.execute(
             'INSERT INTO local_progreso_usuario (id, usuario_id, nivel_id, completado, estrellas, ultima_sesion) VALUES (?, ?, ?, ?, ?, ?)',
-            [makeUuid(), userId, nivelId, completado ? 1 : 0, estrellasGuardadas, ahora],
+            [makeUuid(), userId, nivelId, completadoGuardado ? 1 : 0, estrellasGuardadas, ahora],
           );
         }
       });
@@ -993,7 +995,7 @@ export async function guardarProgresoHibrido(
     try {
       const { data: existente, error: errSelect } = await supabase
         .from('progreso_usuario')
-        .select('id, estrellas')
+        .select('id, estrellas, completado')
         .eq('usuario_id', userId)
         .eq('nivel_id', nivelId)
         .maybeSingle();
@@ -1001,15 +1003,14 @@ export async function guardarProgresoHibrido(
       if (errSelect) throw errSelect;
 
       const prevRemotas = Number(existente?.estrellas) || 0;
-      const estrellasFinales = completado
-        ? Math.max(estrellasGuardadas, prevRemotas + Math.max(0, Number(estrellas) || 0))
-        : Math.max(prevRemotas, estrellasGuardadas);
+      const estrellasFinales = Math.max(prevRemotas, estrellasGuardadas, estrellasNuevas);
+      const completadoFinal = Boolean(completadoGuardado || existente?.completado);
 
-      if (db && estrellasFinales !== estrellasGuardadas) {
+      if (db && (estrellasFinales !== estrellasGuardadas || completadoFinal !== completadoGuardado)) {
         try {
           await db.execute(
-            'UPDATE local_progreso_usuario SET estrellas = ? WHERE usuario_id = ? AND nivel_id = ?',
-            [estrellasFinales, userId, nivelId],
+            'UPDATE local_progreso_usuario SET completado = ?, estrellas = ? WHERE usuario_id = ? AND nivel_id = ?',
+            [completadoFinal ? 1 : 0, estrellasFinales, userId, nivelId],
           );
         } catch {}
       }
@@ -1018,7 +1019,7 @@ export async function guardarProgresoHibrido(
         const { error: errUpd } = await supabase
           .from('progreso_usuario')
           .update({
-            completado,
+            completado: completadoFinal,
             estrellas: estrellasFinales,
             ultima_sesion: ahora,
           })
@@ -1028,7 +1029,7 @@ export async function guardarProgresoHibrido(
         const { error: errIns } = await supabase.from('progreso_usuario').insert({
           usuario_id: userId,
           nivel_id: nivelId,
-          completado,
+          completado: completadoFinal,
           estrellas: estrellasFinales,
           ultima_sesion: ahora,
         });
@@ -1038,7 +1039,7 @@ export async function guardarProgresoHibrido(
       marcarConexionReal(true);
 
       try {
-        await actualizarProgresoUsuario(userId, nivelId, completado, estrellasFinales);
+        await actualizarProgresoUsuario(userId, nivelId, completadoFinal, estrellasFinales);
       } catch {}
 
       return { ok: true, syncedToCloud: true };
@@ -1060,7 +1061,7 @@ export async function guardarProgresoHibrido(
   await enqueueOutbox('progreso_usuario', 'UPSERT', `${userId}:${nivelId}`, {
     usuario_id: userId,
     nivel_id: nivelId,
-    completado,
+    completado: completadoGuardado,
     estrellas: estrellasGuardadas,
     ultima_sesion: ahora,
   });
