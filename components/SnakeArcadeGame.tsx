@@ -58,12 +58,14 @@ export default function SnakeArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   userKey: string;
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: SnakeMatchResult) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const isLight = useThemeStore((s) => s.theme === 'light');
@@ -91,6 +93,8 @@ export default function SnakeArcadeGame({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const onGameFinishedRef = useRef(onGameFinished);
   onGameFinishedRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   const storageKey = `arcade_snake_best_${userKey || 'guest'}`;
 
@@ -254,6 +258,7 @@ export default function SnakeArcadeGame({
   }, [drawBoard]);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
     const startSnake = INITIAL_SNAKE.map((p) => ({ ...p }));
     snakeRef.current = startSnake;
     dirRef.current = INITIAL_DIR;

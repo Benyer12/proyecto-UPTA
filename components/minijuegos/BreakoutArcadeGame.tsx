@@ -103,11 +103,13 @@ export default function BreakoutArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -137,6 +139,8 @@ export default function BreakoutArcadeGame({
   const reportedRef = useRef(false);
   const onFinishRef = useRef(onGameFinished);
   onFinishRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   useEffect(() => {
     setBestScore((prev) => Math.max(prev, initialBestScore));
@@ -294,6 +298,7 @@ export default function BreakoutArcadeGame({
   }, []);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
     paddleXRef.current = (W - PADDLE_W) / 2;
     bricksRef.current = buildBricksForLevel(1);
     scoreRef.current = 0;

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import type { Course } from '../../../shared/types';
+import { FuelBadge } from '../../../components/FuelBadge';
 import {
   ORBITAL_UI_COPY,
   type OrbitalThemePalette,
@@ -75,24 +76,27 @@ export function OrbitalModuleTabs({
           </span>
         </button>
 
-        {/* Píldora temática visible en móvil a la derecha del botón volver */}
-        <div
-          style={{
-            backgroundColor: palette.pillBg,
-            borderColor: palette.pillBorder,
-          }}
-          className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs backdrop-blur-md md:hidden"
-        >
-          <span
-            className="h-1.5 w-1.5 rounded-full"
+        {/* Combustible + píldora temática visible en móvil */}
+        <div className="flex items-center gap-2 md:hidden">
+          <FuelBadge compact />
+          <div
             style={{
-              backgroundColor: theme.accentBrightHex,
-              boxShadow: `0 0 8px ${theme.accentBrightHex}`,
+              backgroundColor: palette.pillBg,
+              borderColor: palette.pillBorder,
             }}
-          />
-          <span className={isDark ? 'text-slate-200' : 'text-slate-700'}>
-            {activeCourse.description}
-          </span>
+            className="hidden sm:inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs backdrop-blur-md"
+          >
+            <span
+              className="h-1.5 w-1.5 rounded-full"
+              style={{
+                backgroundColor: theme.accentBrightHex,
+                boxShadow: `0 0 8px ${theme.accentBrightHex}`,
+              }}
+            />
+            <span className={isDark ? 'text-slate-200' : 'text-slate-700'}>
+              {activeCourse.description}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -164,8 +168,9 @@ export function OrbitalModuleTabs({
         </div>
       </div>
 
-      {/* Derecha (Desktop): Píldora temática • Sumas y restas básicas */}
-      <div className="hidden md:flex md:items-center md:justify-end">
+      {/* Derecha (Desktop): Combustible + Píldora temática */}
+      <div className="hidden md:flex md:items-center md:justify-end gap-2.5">
+        <FuelBadge compact />
         <div
           style={{
             backgroundColor: palette.pillBg,

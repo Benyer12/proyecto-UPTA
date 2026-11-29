@@ -12,11 +12,103 @@ import { actualizarProgresoUsuario } from '../app/actions/progress';
 import { isLocalDbEnabled } from './settings-store';
 
 export const MAX_STARS_PER_LEVEL = 7;
+export const MAX_FUEL = 25;
+export const FUEL_RESET_HOUR = 6; // Reinicio diario automático a las 6:00 AM hora local del computador
 
 export function clampLevelStars(val: unknown): number {
   const n = Number(val);
   if (!Number.isFinite(n) || n <= 0) return 0;
   return Math.min(MAX_STARS_PER_LEVEL, Math.floor(n));
+}
+
+export function clampFuel(val: unknown): number {
+  if (val === null || val === undefined) return MAX_FUEL;
+  const n = Number(val);
+  if (!Number.isFinite(n)) return MAX_FUEL;
+  return Math.max(0, Math.min(MAX_FUEL, Math.floor(n)));
+}
+
+/** Inicio del ciclo diario vigente de combustible (6:00 AM hora local). */
+export function getCurrentFuelCycleStart(now = new Date()): Date {
+  const start = new Date(now);
+  start.setHours(FUEL_RESET_HOUR, 0, 0, 0);
+  if (now.getHours() < FUEL_RESET_HOUR) {
+    start.setDate(start.getDate() - 1);
+  }
+  return start;
+}
+
+/** Próximo reinicio completo a 25/25 (siguiente 6:00 AM hora local). */
+export function getNextFuelResetDate(now = new Date()): Date {
+  const next = new Date(now);
+  next.setHours(FUEL_RESET_HOUR, 0, 0, 0);
+  if (now.getHours() >= FUEL_RESET_HOUR) {
+    next.setDate(next.getDate() + 1);
+  }
+  return next;
+}
+
+export function getFuelCycleKey(now = new Date()): string {
+  const start = getCurrentFuelCycleStart(now);
+  const y = start.getFullYear();
+  const m = String(start.getMonth() + 1).padStart(2, '0');
+  const d = String(start.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}T06:00`;
+}
+
+/**
+ * Parsea fechas provenientes de Supabase (`timestamp without time zone`, en UTC sin sufijo Z)
+ * o ISO completo con zona horaria a milisegundos epoch reales.
+ */
+export function parseDbTimestampMs(raw: string | null | undefined): number {
+  if (!raw || typeof raw !== 'string') return Number.NaN;
+  const trimmed = raw.trim();
+  if (!trimmed) return Number.NaN;
+  const normalized = trimmed.includes(' ') ? trimmed.replace(' ', 'T') : trimmed;
+  const hasTz = /(?:Z|[+-]\d{2}(?::?\d{2})?)$/i.test(normalized);
+  return Date.parse(hasTz ? normalized : `${normalized}Z`);
+}
+
+/**
+ * Resuelve el combustible único del usuario desde las filas de `progreso_usuario`
+ * aplicando seguridad estricta:
+ * - Si no hay actividad en el ciclo actual (desde las 6:00 AM hora local), regenera a 25.
+ * - Dentro del ciclo actual toma el valor mínimo registrado para impedir inflación por filas desfasadas.
+ */
+export function resolverCombustibleDesdeFilas(
+  rows: Array<{ combustible?: number | null; ultima_sesion?: string | null }>,
+  now = new Date(),
+): { combustible: number; needsDailyResetWrite: boolean } {
+  if (!rows || rows.length === 0) {
+    return { combustible: MAX_FUEL, needsDailyResetWrite: false };
+  }
+
+  const cycleStartMs = getCurrentFuelCycleStart(now).getTime();
+  const inCurrentCycle: number[] = [];
+  let hasLowerPrevRow = false;
+
+  for (const row of rows) {
+    const fuelVal = clampFuel(row.combustible);
+    const ts = parseDbTimestampMs(row.ultima_sesion);
+    if (Number.isFinite(ts) && ts >= cycleStartMs) {
+      inCurrentCycle.push(fuelVal);
+    } else if (fuelVal < MAX_FUEL) {
+      hasLowerPrevRow = true;
+    }
+  }
+
+  if (inCurrentCycle.length > 0) {
+    return {
+      combustible: Math.min(...inCurrentCycle),
+      needsDailyResetWrite: false,
+    };
+  }
+
+  // Todas las filas son de antes de las 6:00 AM -> regeneración completa a 25
+  return {
+    combustible: MAX_FUEL,
+    needsDailyResetWrite: hasLowerPrevRow,
+  };
 }
 
 export interface SyncStatusState {
@@ -44,6 +136,7 @@ export interface LocalProgresoRow {
   completado: boolean;
   estrellas: number;
   ultima_sesion: string | null;
+  combustible?: number | null;
 }
 
 export interface LocalRelacionTutorRow {
@@ -196,7 +289,7 @@ async function refreshPendingCount() {
 
 async function enqueueOutbox(
   tabla: 'usuarios' | 'progreso_usuario' | 'tutor_estudiantes',
-  operacion: 'PUT' | 'PATCH' | 'DELETE' | 'UPSERT' | 'ASSIGN' | 'UNASSIGN',
+  operacion: 'PUT' | 'PATCH' | 'DELETE' | 'UPSERT' | 'ASSIGN' | 'UNASSIGN' | 'FUEL_UPDATE',
   rowId: string,
   payload: Record<string, any>,
 ) {
@@ -339,43 +432,88 @@ export async function sincronizarPendientesASupabase(): Promise<{
           }
         } else if (item.tabla === 'progreso_usuario') {
           const usuarioId = String(payload.usuario_id || '');
-          const nivelId = Number(payload.nivel_id);
-          const completado = Boolean(payload.completado);
-          const estrellas = clampLevelStars(payload.estrellas);
           const ultimaSesion = String(payload.ultima_sesion || new Date().toISOString());
 
-          if (usuarioId && Number.isFinite(nivelId)) {
-            const { data: existente, error: errFind } = await supabase
+          if (item.operacion === 'FUEL_UPDATE' && usuarioId) {
+            let combustible = clampFuel(payload.combustible);
+            const esResetDiario = payload.motivo === 'daily-6am-reset';
+            const { data: filasUsuario, error: errCheck } = await supabase
               .from('progreso_usuario')
-              .select('id, estrellas, completado')
-              .eq('usuario_id', usuarioId)
-              .eq('nivel_id', nivelId)
-              .maybeSingle();
+              .select('id, combustible, ultima_sesion')
+              .eq('usuario_id', usuarioId);
+            if (errCheck) throw errCheck;
 
-            if (errFind) throw errFind;
-
-            const estrellasFinales = Math.max(clampLevelStars(existente?.estrellas), estrellas);
-            const completadoFinal = Boolean(completado || existente?.completado);
-
-            if (existente?.id) {
-              const { error: errUpd } = await supabase
+            if (filasUsuario && filasUsuario.length > 0) {
+              if (!esResetDiario) {
+                const { combustible: remotoEnCiclo } = resolverCombustibleDesdeFilas(filasUsuario);
+                const tsPayload = parseDbTimestampMs(ultimaSesion);
+                const inicioCicloMs = getCurrentFuelCycleStart().getTime();
+                if (Number.isFinite(tsPayload) && tsPayload >= inicioCicloMs) {
+                  combustible = Math.min(remotoEnCiclo, combustible);
+                }
+              }
+              const { error: errFuel } = await supabase
                 .from('progreso_usuario')
-                .update({
-                  completado: completadoFinal,
-                  estrellas: estrellasFinales,
-                  ultima_sesion: ultimaSesion,
-                })
-                .eq('id', existente.id);
-              if (errUpd) throw errUpd;
+                .update({ combustible, ultima_sesion: ultimaSesion })
+                .eq('usuario_id', usuarioId);
+              if (errFuel) throw errFuel;
             } else {
-              const { error: errIns } = await supabase.from('progreso_usuario').insert({
+              const { error: errInsFuel } = await supabase.from('progreso_usuario').insert({
                 usuario_id: usuarioId,
-                nivel_id: nivelId,
-                completado: completadoFinal,
-                estrellas: estrellasFinales,
+                nivel_id: 1,
+                completado: false,
+                estrellas: 0,
+                combustible,
                 ultima_sesion: ultimaSesion,
               });
-              if (errIns) throw errIns;
+              if (errInsFuel) throw errInsFuel;
+            }
+          } else {
+            const nivelId = Number(payload.nivel_id);
+            const completado = Boolean(payload.completado);
+            const estrellas = clampLevelStars(payload.estrellas);
+            const hasFuel = payload.combustible !== undefined && payload.combustible !== null;
+            const combustible = hasFuel ? clampFuel(payload.combustible) : undefined;
+
+            if (usuarioId && Number.isFinite(nivelId)) {
+              const { data: existente, error: errFind } = await supabase
+                .from('progreso_usuario')
+                .select('id, estrellas, completado, combustible')
+                .eq('usuario_id', usuarioId)
+                .eq('nivel_id', nivelId)
+                .maybeSingle();
+
+              if (errFind) throw errFind;
+
+              const estrellasFinales = Math.max(clampLevelStars(existente?.estrellas), estrellas);
+              const completadoFinal = Boolean(completado || existente?.completado);
+              const combustibleFinal =
+                combustible !== undefined
+                  ? combustible
+                  : clampFuel(existente?.combustible);
+
+              if (existente?.id) {
+                const { error: errUpd } = await supabase
+                  .from('progreso_usuario')
+                  .update({
+                    completado: completadoFinal,
+                    estrellas: estrellasFinales,
+                    combustible: combustibleFinal,
+                    ultima_sesion: ultimaSesion,
+                  })
+                  .eq('id', existente.id);
+                if (errUpd) throw errUpd;
+              } else {
+                const { error: errIns } = await supabase.from('progreso_usuario').insert({
+                  usuario_id: usuarioId,
+                  nivel_id: nivelId,
+                  completado: completadoFinal,
+                  estrellas: estrellasFinales,
+                  combustible: combustibleFinal,
+                  ultima_sesion: ultimaSesion,
+                });
+                if (errIns) throw errIns;
+              }
             }
           }
         }
@@ -564,7 +702,7 @@ async function cacheProgresoInLocal(
 
     for (const p of rows) {
       await tx.execute(
-        'INSERT INTO local_progreso_usuario (id, usuario_id, nivel_id, completado, estrellas, ultima_sesion) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO local_progreso_usuario (id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [
           String(p.id),
           String(p.usuario_id),
@@ -572,6 +710,7 @@ async function cacheProgresoInLocal(
           p.completado ? 1 : 0,
           Number(p.estrellas) || 0,
           p.ultima_sesion || null,
+          clampFuel(p.combustible),
         ],
       );
     }
@@ -645,11 +784,11 @@ export async function depositarSupabaseEnLocal(options?: {
           : options?.usuarioId
             ? supabase
                 .from('progreso_usuario')
-                .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion')
+                .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
                 .eq('usuario_id', options.usuarioId)
             : supabase
                 .from('progreso_usuario')
-                .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion'),
+                .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible'),
       ]);
 
     await seedPlanetasYNivelesLocalesSiVacio(
@@ -884,7 +1023,7 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
     try {
       const { data, error } = await supabase
         .from('progreso_usuario')
-        .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion')
+        .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
         .eq('usuario_id', userId);
 
       if (!error && data) {
@@ -918,7 +1057,7 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
 
       const { data, error } = await supabase
         .from('progreso_usuario')
-        .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion')
+        .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
         .eq('usuario_id', userId);
 
       if (!error && data) {
@@ -978,6 +1117,7 @@ export async function guardarProgresoHibrido(
   nivelId: number,
   completado: boolean,
   estrellas: number,
+  combustibleOpcional?: number,
 ): Promise<{ ok: boolean; syncedToCloud: boolean }> {
   const ahora = new Date().toISOString();
   const localEnabled = isLocalDbEnabled();
@@ -986,10 +1126,20 @@ export async function guardarProgresoHibrido(
   const estrellasNuevas = clampLevelStars(estrellas);
   let estrellasGuardadas = estrellasNuevas;
   let completadoGuardado = completado;
+  let combustibleGuardado =
+    combustibleOpcional !== undefined ? clampFuel(combustibleOpcional) : MAX_FUEL;
 
   if (db) {
     try {
       await db.writeTransaction(async (tx) => {
+        const allUserRows = await tx.getAll<{ combustible: number | null; ultima_sesion: string | null }>(
+          'SELECT combustible, ultima_sesion FROM local_progreso_usuario WHERE usuario_id = ?',
+          [userId],
+        );
+        if (combustibleOpcional === undefined && allUserRows.length > 0) {
+          combustibleGuardado = resolverCombustibleDesdeFilas(allUserRows).combustible;
+        }
+
         const existing = await tx.getOptional<{ id: string; estrellas: number; completado: number }>(
           'SELECT id, estrellas, completado FROM local_progreso_usuario WHERE usuario_id = ? AND nivel_id = ? LIMIT 1',
           [userId, nivelId],
@@ -1002,13 +1152,13 @@ export async function guardarProgresoHibrido(
 
         if (existing?.id) {
           await tx.execute(
-            'UPDATE local_progreso_usuario SET completado = ?, estrellas = ?, ultima_sesion = ? WHERE id = ?',
-            [completadoGuardado ? 1 : 0, estrellasGuardadas, ahora, existing.id],
+            'UPDATE local_progreso_usuario SET completado = ?, estrellas = ?, combustible = ?, ultima_sesion = ? WHERE id = ?',
+            [completadoGuardado ? 1 : 0, estrellasGuardadas, combustibleGuardado, ahora, existing.id],
           );
         } else {
           await tx.execute(
-            'INSERT INTO local_progreso_usuario (id, usuario_id, nivel_id, completado, estrellas, ultima_sesion) VALUES (?, ?, ?, ?, ?, ?)',
-            [makeUuid(), userId, nivelId, completadoGuardado ? 1 : 0, estrellasGuardadas, ahora],
+            'INSERT INTO local_progreso_usuario (id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [makeUuid(), userId, nivelId, completadoGuardado ? 1 : 0, estrellasGuardadas, ahora, combustibleGuardado],
           );
         }
       });
@@ -1019,24 +1169,31 @@ export async function guardarProgresoHibrido(
 
   if (!localEnabled || hayConexionInternet()) {
     try {
-      const { data: existente, error: errSelect } = await supabase
+      const { data: filasUsuario, error: errSelect } = await supabase
         .from('progreso_usuario')
-        .select('id, estrellas, completado')
-        .eq('usuario_id', userId)
-        .eq('nivel_id', nivelId)
-        .maybeSingle();
+        .select('id, nivel_id, estrellas, completado, combustible, ultima_sesion')
+        .eq('usuario_id', userId);
 
       if (errSelect) throw errSelect;
+
+      const existente = (filasUsuario || []).find((r: any) => Number(r.nivel_id) === Number(nivelId));
+      const { combustible: combustibleRemoto } = resolverCombustibleDesdeFilas(filasUsuario || []);
+      const combustibleFinal =
+        combustibleOpcional !== undefined
+          ? Math.min(clampFuel(combustibleOpcional), combustibleRemoto)
+          : db
+            ? Math.min(combustibleGuardado, combustibleRemoto)
+            : combustibleRemoto;
 
       const prevRemotas = clampLevelStars(existente?.estrellas);
       const estrellasFinales = Math.max(prevRemotas, estrellasGuardadas, estrellasNuevas);
       const completadoFinal = Boolean(completadoGuardado || existente?.completado);
 
-      if (db && (estrellasFinales !== estrellasGuardadas || completadoFinal !== completadoGuardado)) {
+      if (db) {
         try {
           await db.execute(
-            'UPDATE local_progreso_usuario SET completado = ?, estrellas = ? WHERE usuario_id = ? AND nivel_id = ?',
-            [completadoFinal ? 1 : 0, estrellasFinales, userId, nivelId],
+            'UPDATE local_progreso_usuario SET completado = ?, estrellas = ?, combustible = ? WHERE usuario_id = ? AND nivel_id = ?',
+            [completadoFinal ? 1 : 0, estrellasFinales, combustibleFinal, userId, nivelId],
           );
         } catch {}
       }
@@ -1047,6 +1204,7 @@ export async function guardarProgresoHibrido(
           .update({
             completado: completadoFinal,
             estrellas: estrellasFinales,
+            combustible: combustibleFinal,
             ultima_sesion: ahora,
           })
           .eq('id', existente.id);
@@ -1057,6 +1215,7 @@ export async function guardarProgresoHibrido(
           nivel_id: nivelId,
           completado: completadoFinal,
           estrellas: estrellasFinales,
+          combustible: combustibleFinal,
           ultima_sesion: ahora,
         });
         if (errIns) throw errIns;
@@ -1065,7 +1224,13 @@ export async function guardarProgresoHibrido(
       marcarConexionReal(true);
 
       try {
-        await actualizarProgresoUsuario(userId, nivelId, completadoFinal, estrellasFinales);
+        await actualizarProgresoUsuario(
+          userId,
+          nivelId,
+          completadoFinal,
+          estrellasFinales,
+          combustibleFinal,
+        );
       } catch {}
 
       return { ok: true, syncedToCloud: true };
@@ -1089,10 +1254,299 @@ export async function guardarProgresoHibrido(
     nivel_id: nivelId,
     completado: completadoGuardado,
     estrellas: estrellasGuardadas,
+    combustible: combustibleGuardado,
     ultima_sesion: ahora,
   });
 
   return { ok: true, syncedToCloud: false };
+}
+
+/* ════════════════════════ COMBUSTIBLE ÚNICO (P-02, REINICIO 6:00 AM) ════════════════════════ */
+
+export async function obtenerCombustibleHibrido(userId: string): Promise<{
+  combustible: number | null;
+  syncedToCloud: boolean;
+  offlineMode: boolean;
+  resetApplied: boolean;
+}> {
+  if (!userId) {
+    return { combustible: MAX_FUEL, syncedToCloud: false, offlineMode: false, resetApplied: false };
+  }
+
+  const localEnabled = isLocalDbEnabled();
+  const ahora = new Date();
+  const ahoraIso = ahora.toISOString();
+
+  // MODO NUBE: únicamente Supabase (nunca toca PowerSync local)
+  if (!localEnabled) {
+    try {
+      const { data, error } = await supabase
+        .from('progreso_usuario')
+        .select('id, combustible, ultima_sesion')
+        .eq('usuario_id', userId);
+
+      if (error) throw error;
+      marcarConexionReal(true);
+
+      const { combustible, needsDailyResetWrite } = resolverCombustibleDesdeFilas(data || [], ahora);
+
+      if (needsDailyResetWrite && data && data.length > 0) {
+        await supabase
+          .from('progreso_usuario')
+          .update({ combustible: MAX_FUEL, ultima_sesion: ahoraIso })
+          .eq('usuario_id', userId);
+      }
+
+      return {
+        combustible,
+        syncedToCloud: true,
+        offlineMode: false,
+        resetApplied: needsDailyResetWrite,
+      };
+    } catch (err) {
+      esErrorDeRed(err);
+      return {
+        combustible: null,
+        syncedToCloud: false,
+        offlineMode: !hayConexionInternet(),
+        resetApplied: false,
+      };
+    }
+  }
+
+  // MODO PLUS: sincroniza pendientes si hay internet y contrasta Supabase + PowerSync local
+  const db = await asegurarPowerSyncListo();
+  let localRows: Array<{ combustible?: number | null; ultima_sesion?: string | null }> = [];
+  if (db) {
+    try {
+      localRows = await db.getAll(
+        'SELECT combustible, ultima_sesion FROM local_progreso_usuario WHERE usuario_id = ?',
+        [userId],
+      );
+      if (localRows.length === 0) {
+        localRows = await db.getAll(
+          'SELECT combustible, ultima_sesion FROM progreso_usuario WHERE usuario_id = ?',
+          [userId],
+        );
+      }
+    } catch {}
+  }
+
+  if (hayConexionInternet()) {
+    try {
+      await sincronizarPendientesASupabase();
+
+      const { data, error } = await supabase
+        .from('progreso_usuario')
+        .select('id, combustible, ultima_sesion')
+        .eq('usuario_id', userId);
+
+      if (error) throw error;
+      marcarConexionReal(true);
+
+      // Releer local tras sincronización de outbox
+      if (db) {
+        try {
+          localRows = await db.getAll(
+            'SELECT combustible, ultima_sesion FROM local_progreso_usuario WHERE usuario_id = ?',
+            [userId],
+          );
+        } catch {}
+      }
+
+      const combinedRows = [...(data || []), ...localRows];
+      const { combustible, needsDailyResetWrite } = resolverCombustibleDesdeFilas(combinedRows, ahora);
+
+      if (needsDailyResetWrite) {
+        if (data && data.length > 0) {
+          await supabase
+            .from('progreso_usuario')
+            .update({ combustible: MAX_FUEL, ultima_sesion: ahoraIso })
+            .eq('usuario_id', userId);
+        }
+        if (db && localRows.length > 0) {
+          try {
+            await db.execute(
+              'UPDATE local_progreso_usuario SET combustible = ?, ultima_sesion = ? WHERE usuario_id = ?',
+              [MAX_FUEL, ahoraIso, userId],
+            );
+          } catch {}
+        }
+      } else {
+        // Alinear ambas bases si alguna fila quedó desfasada
+        if (data && data.length > 0) {
+          const remotoEnCiclo = resolverCombustibleDesdeFilas(data, ahora).combustible;
+          if (remotoEnCiclo !== combustible) {
+            await supabase
+              .from('progreso_usuario')
+              .update({ combustible, ultima_sesion: ahoraIso })
+              .eq('usuario_id', userId);
+          }
+        }
+        if (db && localRows.length > 0) {
+          try {
+            await db.execute(
+              'UPDATE local_progreso_usuario SET combustible = ? WHERE usuario_id = ?',
+              [combustible, userId],
+            );
+          } catch {}
+        }
+      }
+
+      return {
+        combustible,
+        syncedToCloud: true,
+        offlineMode: false,
+        resetApplied: needsDailyResetWrite,
+      };
+    } catch (err) {
+      if (!esErrorDeRed(err)) {
+        console.warn('Error consultando combustible en Supabase, usando BD local:', err);
+      }
+    }
+  }
+
+  // Fallback local (Modo PLUS sin conexión)
+  const { combustible, needsDailyResetWrite } = resolverCombustibleDesdeFilas(localRows, ahora);
+
+  if (needsDailyResetWrite && db) {
+    try {
+      await db.execute(
+        'UPDATE local_progreso_usuario SET combustible = ?, ultima_sesion = ? WHERE usuario_id = ?',
+        [MAX_FUEL, ahoraIso, userId],
+      );
+      await enqueueOutbox('progreso_usuario', 'FUEL_UPDATE', userId, {
+        usuario_id: userId,
+        combustible: MAX_FUEL,
+        ultima_sesion: ahoraIso,
+        motivo: 'daily-6am-reset',
+      });
+    } catch {}
+  }
+
+  return {
+    combustible,
+    syncedToCloud: false,
+    offlineMode: !hayConexionInternet(),
+    resetApplied: needsDailyResetWrite,
+  };
+}
+
+export async function actualizarCombustibleHibrido(
+  userId: string,
+  nuevoCombustible: number,
+  motivo = 'usage',
+): Promise<{ ok: boolean; combustible: number; syncedToCloud: boolean }> {
+  const valor = clampFuel(nuevoCombustible);
+  if (!userId) {
+    return { ok: false, combustible: valor, syncedToCloud: false };
+  }
+
+  const ahora = new Date();
+  const ahoraIso = ahora.toISOString();
+  const localEnabled = isLocalDbEnabled();
+  const esResetDiario = motivo === 'daily-6am-reset';
+  const db = localEnabled ? await asegurarPowerSyncListo() : null;
+
+  // 1. Actualizar BD local SOLO si Modo PLUS está activo
+  if (db) {
+    try {
+      await db.writeTransaction(async (tx) => {
+        const existentes = await tx.getAll<{ id: string }>(
+          'SELECT id FROM local_progreso_usuario WHERE usuario_id = ?',
+          [userId],
+        );
+        if (existentes.length > 0) {
+          await tx.execute(
+            'UPDATE local_progreso_usuario SET combustible = ?, ultima_sesion = ? WHERE usuario_id = ?',
+            [valor, ahoraIso, userId],
+          );
+        } else {
+          await tx.execute(
+            'INSERT INTO local_progreso_usuario (id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [makeUuid(), userId, 1, 0, 0, ahoraIso, valor],
+          );
+        }
+      });
+    } catch (err) {
+      console.warn('Error actualizando combustible en BD local:', err);
+    }
+  }
+
+  // 2. Actualizar Supabase (siempre en Modo NUBE, o con internet en Modo PLUS)
+  if (!localEnabled || hayConexionInternet()) {
+    try {
+      const { data: filasUsuario, error: errSelect } = await supabase
+        .from('progreso_usuario')
+        .select('id, combustible, ultima_sesion')
+        .eq('usuario_id', userId);
+
+      if (errSelect) throw errSelect;
+
+      let valorFinal = valor;
+      if (!esResetDiario && filasUsuario && filasUsuario.length > 0) {
+        const { combustible: remotoEnCiclo, needsDailyResetWrite } = resolverCombustibleDesdeFilas(
+          filasUsuario,
+          ahora,
+        );
+        if (!needsDailyResetWrite) {
+          // Anti-trampa: nunca restaurar combustible ya gastado en el mismo ciclo por otra pestaña/dispositivo
+          valorFinal = Math.min(valor, remotoEnCiclo);
+        }
+      }
+
+      if (filasUsuario && filasUsuario.length > 0) {
+        const { error: errUpd } = await supabase
+          .from('progreso_usuario')
+          .update({ combustible: valorFinal, ultima_sesion: ahoraIso })
+          .eq('usuario_id', userId);
+        if (errUpd) throw errUpd;
+      } else {
+        const { error: errIns } = await supabase.from('progreso_usuario').insert({
+          usuario_id: userId,
+          nivel_id: 1,
+          completado: false,
+          estrellas: 0,
+          combustible: valorFinal,
+          ultima_sesion: ahoraIso,
+        });
+        if (errIns) throw errIns;
+      }
+
+      if (db && valorFinal !== valor) {
+        try {
+          await db.execute(
+            'UPDATE local_progreso_usuario SET combustible = ?, ultima_sesion = ? WHERE usuario_id = ?',
+            [valorFinal, ahoraIso, userId],
+          );
+        } catch {}
+      }
+
+      marcarConexionReal(true);
+      return { ok: true, combustible: valorFinal, syncedToCloud: true };
+    } catch (err) {
+      if (!localEnabled) {
+        esErrorDeRed(err);
+        return { ok: false, combustible: valor, syncedToCloud: false };
+      }
+      if (!esErrorDeRed(err)) {
+        console.warn('Error guardando combustible en Supabase, encolando en local_outbox:', err);
+      }
+    }
+  }
+
+  if (!localEnabled) {
+    return { ok: false, combustible: valor, syncedToCloud: false };
+  }
+
+  await enqueueOutbox('progreso_usuario', 'FUEL_UPDATE', userId, {
+    usuario_id: userId,
+    combustible: valor,
+    ultima_sesion: ahoraIso,
+    motivo,
+  });
+
+  return { ok: true, combustible: valor, syncedToCloud: false };
 }
 
 export async function obtenerPlanetasLocales(): Promise<Planet[]> {
@@ -1581,7 +2035,7 @@ export async function obtenerDatosMaestroHibrido(tutorId: string): Promise<{
           .order('nombre', { ascending: true }),
         supabase
           .from('progreso_usuario')
-          .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion')
+          .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
           .in('usuario_id', idsAsignados),
       ]);
 

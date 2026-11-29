@@ -15,11 +15,13 @@ export default function PongArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -44,6 +46,8 @@ export default function PongArcadeGame({
   const reportedRef = useRef(false);
   const onFinishRef = useRef(onGameFinished);
   onFinishRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   useEffect(() => {
     setBestScore((prev) => Math.max(prev, initialBestScore));
@@ -115,6 +119,7 @@ export default function PongArcadeGame({
   }, [draw]);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
     playerYRef.current = H / 2 - PADDLE_H / 2;
     cpuYRef.current = H / 2 - PADDLE_H / 2;
     pGoalsRef.current = 0;

@@ -3,11 +3,13 @@
 import { useParams, useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback, useEffect } from 'react';
 import { getPlanetById } from '../../../../lib/mock-data';
 import { useAuthStore } from '../../../../lib/auth-store';
+import { useFuelStore } from '../../../../lib/fuel-store';
 import { useSettingsStore } from '../../../../lib/settings-store';
 import { guardarProgresoHibrido } from '../../../../lib/offline-sync';
+import { FuelBadge } from '../../../../components/FuelBadge';
 import Dado3D from '../../../components/Dado3D';
 import TableroIsometrico from '../../../components/TableroIsometrico';
 import TableroLetralia from '../../../components/TableroLetralia';
@@ -247,9 +249,29 @@ export default function JuegoPage() {
   const params = useParams<{ planetId: string; levelId: string }>();
   const router = useRouter();
   const { user } = useAuthStore();
+  const fuel = useFuelStore((s) => s.fuel);
+  const fuelLoaded = useFuelStore((s) => s.loaded);
   const isEco = useSettingsStore((s) => s.designMode === 'eco');
   const planetId = parseInt(params.planetId, 10);
   const levelId = parseInt(params.levelId, 10);
+  const [entryFuelChecked, setEntryFuelChecked] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (user?.id) {
+      void useFuelStore
+        .getState()
+        .syncFuel(user.id, { force: true })
+        .finally(() => {
+          if (active) setEntryFuelChecked(true);
+        });
+    } else {
+      setEntryFuelChecked(true);
+    }
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
 
   const planet = useMemo(() => getPlanetById(planetId), [planetId]);
   const level = useMemo(() => {
@@ -321,7 +343,13 @@ export default function JuegoPage() {
         const estrellasTotalesNivel = estrellasRegulares + bonificacionJefeFinal;
 
         // --- 4. Guardado híbrido (BD local PowerSync + Supabase cuando hay conexión) ---
-        await guardarProgresoHibrido(userId, levelId, true, estrellasTotalesNivel);
+        await guardarProgresoHibrido(
+          userId,
+          levelId,
+          true,
+          estrellasTotalesNivel,
+          useFuelStore.getState().fuel,
+        );
 
         console.log(
           `✅ ¡Progreso actualizado! Nivel ${levelId} -> ${estrellasTotalesNivel} estrellas (${estrellasRegulares} regulares + ${bonificacionJefeFinal} jefe)`
@@ -356,12 +384,22 @@ export default function JuegoPage() {
 
   const handleRoll = useCallback(() => {
     if (diceRolling) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). No puedes lanzar el dado hasta la recarga de las 6:00 AM.',
+        )
+    ) {
+      return;
+    }
     const result = Math.floor(Math.random() * 6) + 1;
     setDiceResult(result);
     setDiceRolling(true);
     setShowResult(false);
     playDiceRoll();
-  }, [diceRolling]);
+  }, [diceRolling, user?.id]);
 
   const handleRollComplete = useCallback(() => {
     setDiceRolling(false);
@@ -386,6 +424,35 @@ export default function JuegoPage() {
               <path d="M19 12H5M12 19l-7-7 7-7" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
             <span>Volver al mapa</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Seguridad estricta por acceso directo de URL: impedir entrar al tablero con 0 combustible
+  if ((entryFuelChecked || fuelLoaded) && fuel <= 0 && currentPos === 0) {
+    return (
+      <div className="fixed inset-0 z-[100] h-screen w-screen flex items-center justify-center px-6" style={{ background: '#030712' }}>
+        <FondoCosmico />
+        <div className="relative z-10 text-center liquid-glass liquid-glass-panel rounded-3xl border border-rose-500/40 p-8 max-w-md w-full space-y-5">
+          <div className="flex justify-center">
+            <FuelBadge showResetHint />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-2xl font-black text-white tracking-tight">
+              Sin combustible para despegar
+            </h1>
+            <p className="text-slate-300 text-sm leading-relaxed">
+              Tu tanque está en <strong>0/25</strong>. El combustible se recargará por completo automáticamente a las <strong>6:00 AM</strong> hora local.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push('/dashboard')}
+            className="min-h-[46px] w-full inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white shadow-lg cursor-pointer"
+          >
+            Volver al Dashboard
           </button>
         </div>
       </div>
@@ -512,6 +579,7 @@ export default function JuegoPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            <FuelBadge compact />
             <div className="text-xs font-semibold tracking-wider text-[#CBD5E1] tabular-nums">
               {user ? `Jugador: ${user.name}` : 'Sin sesión'} · Casilla {currentPos + 1} / 20
             </div>

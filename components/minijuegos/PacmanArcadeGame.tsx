@@ -264,11 +264,13 @@ export default function PacmanArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -313,6 +315,8 @@ export default function PacmanArcadeGame({
   const lastFrightUiRef = useRef(0);
   const mazeCacheRef = useRef<{ level: number; dpr: number; canvas: HTMLCanvasElement } | null>(null);
   const onFinishRef = useRef(onGameFinished);
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
   onFinishRef.current = onGameFinished;
 
   useEffect(() => {
@@ -558,6 +562,7 @@ export default function PacmanArcadeGame({
   }, []);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
     levelRef.current = 1;
     gridRef.current = buildMazeGrid(1);
     resetPositions();

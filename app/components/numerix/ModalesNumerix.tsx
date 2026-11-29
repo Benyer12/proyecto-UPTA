@@ -10,6 +10,7 @@ import { useHintShortcut } from '../../../lib/hooks/useHintShortcut';
 import { playStep } from '../../../lib/sound-engine';
 import PizarraHolografica from '../shared-game/PizarraHolografica';
 import BotonSalidaMinijuego from '../shared-game/BotonSalidaMinijuego';
+import { FuelBadge } from '../../../components/FuelBadge';
 
 /* ════════════════════════ COMPONENTES LIQUID GLASS COMPARTIDOS ════════════════════════ */
 
@@ -740,6 +741,7 @@ export function ModalReactorCuantico({
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
+              <FuelBadge compact />
               <BotonPizarraCalculo activa={mostrarPizarra} onClick={handleTogglePizarra} />
               <BotonPistaCuantica activa={mostrarPista} onClick={handleTogglePista} />
 
@@ -1305,6 +1307,7 @@ export function ModalAlertaImpacto({
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
+              <FuelBadge compact />
               <BotonPizarraCalculo activa={mostrarPizarra} onClick={handleTogglePizarra} />
               <span
                 className="liquid-glass-pill px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-widest text-white"
@@ -1587,6 +1590,7 @@ export function ModalGuardianArmilar({
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-2">
+              <FuelBadge compact />
               <BotonPizarraCalculo activa={mostrarPizarra} onClick={handleTogglePizarra} />
               <BotonPistaCuantica activa={mostrarPista} onClick={handleTogglePista} />
               {estrellas > 0 && (

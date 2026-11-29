@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { getPlanetById, MOCK_PROGRESS } from '../../../lib/mock-data';
 import { obtenerProgresoEstudianteHibrido } from '../../../lib/offline-sync';
 import { useAuthStore } from '../../../lib/auth-store';
+import { useFuelStore } from '../../../lib/fuel-store';
 import type { Level, StudentProgress } from '../../../shared/types';
 import { useThemeStore } from '../../../lib/theme-store';
 import { OrbitalLevelSelector } from '../../components/planet-orbital-selector/OrbitalLevelSelector';
@@ -77,6 +78,7 @@ export default function PlanetaPage() {
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
+    void useFuelStore.getState().syncFuel(user.id);
     void obtenerProgresoEstudianteHibrido(String(user.id)).then((res) => {
       if (!cancelled) {
         setProgressMap(res.progressMap);
@@ -116,6 +118,16 @@ export default function PlanetaPage() {
   const courses = [...planet.courses].sort((a, b) => a.order - b.order);
 
   const handleLaunchLevel = (level: Level) => {
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). No puedes iniciar niveles hasta que el tanque se recargue a las 6:00 AM.',
+        )
+    ) {
+      return;
+    }
     router.push(`/juego/${planet.id}/${level.id}`);
   };
 

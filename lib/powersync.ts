@@ -41,6 +41,7 @@ const progreso_usuario = new Table(
     completado: column.integer,
     estrellas: column.integer,
     ultima_sesion: column.text,
+    combustible: column.integer,
   },
   { indexes: { by_user_level: ['usuario_id', 'nivel_id'] } },
 );
@@ -100,6 +101,7 @@ const local_progreso_usuario = new Table(
     completado: column.integer,
     estrellas: column.integer,
     ultima_sesion: column.text,
+    combustible: column.integer,
   },
   { localOnly: true, indexes: { by_user_level: ['usuario_id', 'nivel_id'] } },
 );

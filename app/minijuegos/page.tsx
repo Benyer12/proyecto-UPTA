@@ -16,6 +16,8 @@ import PongArcadeGame from '../../components/minijuegos/PongArcadeGame';
 import TetrisArcadeGame from '../../components/minijuegos/TetrisArcadeGame';
 import PacmanArcadeGame from '../../components/minijuegos/PacmanArcadeGame';
 import { useAuthStore } from '../../lib/auth-store';
+import { useFuelStore } from '../../lib/fuel-store';
+import { FuelBadge } from '../../components/FuelBadge';
 import { obtenerProgresoEstudianteHibrido } from '../../lib/offline-sync';
 import {
   DEFAULT_MINIJUEGOS_CATALOG,
@@ -218,6 +220,11 @@ export default function MinijuegosPage() {
   }, [mounted, cargarBaseMinijuegos]);
 
   useEffect(() => {
+    if (!mounted || !user?.id) return;
+    void useFuelStore.getState().syncFuel(user.id);
+  }, [mounted, user?.id]);
+
+  useEffect(() => {
     if (!mounted || !user || !isStudent) return;
     let cancelled = false;
     setLoadingStars(true);
@@ -339,6 +346,18 @@ export default function MinijuegosPage() {
       return;
     }
 
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user.id,
+          `Necesitas al menos 1 punto de combustible para jugar a "${game.titulo}". El tanque se recarga a las 6:00 AM.`,
+        )
+    ) {
+      setNotice('Sin combustible (0/25). Podrás jugar de nuevo cuando se recargue a las 6:00 AM.');
+      return;
+    }
+
     runViewTransition(() => setSelectedGameId(game.id), 'forward');
   };
 
@@ -364,6 +383,8 @@ export default function MinijuegosPage() {
     const commonProps = {
       initialBestScore: prog?.recordPersonal || 0,
       initialAttempts: prog?.intentos || 0,
+      onConsumeFuelAttempt: () =>
+        useFuelStore.getState().consumeFuel(user?.id, 1, `minijuego-${selectedGameId}`),
       onBack: handleBackToCatalog,
     };
 
@@ -467,17 +488,21 @@ export default function MinijuegosPage() {
                 Minijuegos Espaciales
               </h1>
               <p className="text-sm text-white/70 max-w-2xl leading-relaxed">
-                Elige cualquiera de los 8 arcades clásicos para divertirte entre misiones. Tus intentos y
-                récords personales se guardan automáticamente en tu progreso.
+                Elige cualquiera de los 8 arcades clásicos para divertirte entre misiones. Cada intento
+                de juego consume <strong className="text-cyan-300">1 combustible</strong> (recarga diaria
+                completa a 25/25 a las 6:00 AM).
               </p>
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto shrink-0">
+            {user && <FuelBadge showResetHint />}
 
           <LiquidGlass
             blur={6}
             refraction={8}
             bezel={0.2}
-            className="rounded-2xl border border-white/15 bg-white/[0.04] px-5 py-3.5 self-start lg:self-auto shrink-0"
+            className="rounded-2xl border border-white/15 bg-white/[0.04] px-5 py-3.5 shrink-0"
             style={{ '--liquid-glass-rim-uniform': 'rgba(255, 255, 255, 0.14)' } as CSSProperties}
           >
             {!user ? (
@@ -515,6 +540,7 @@ export default function MinijuegosPage() {
               </div>
             )}
           </LiquidGlass>
+          </div>
         </section>
 
         {notice && (
@@ -536,7 +562,15 @@ export default function MinijuegosPage() {
 
         <div>
         {selectedGameId ? (
-          renderSelectedGame()
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/12 bg-slate-900/65 px-4 py-2.5 backdrop-blur-md">
+              <span className="text-xs font-semibold text-slate-300">
+                Costo por intento de partida: <strong className="text-amber-300">-1 combustible</strong> · Se recarga a 25/25 a las 6:00 AM
+              </span>
+              <FuelBadge compact />
+            </div>
+            {renderSelectedGame()}
+          </div>
         ) : (
           <section aria-label="Catálogo de 8 minijuegos arcade">
             <LiquidGlass

@@ -5,6 +5,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useModalEscape } from '../../../lib/hooks/useModalEscape';
 import { useHintShortcut } from '../../../lib/hooks/useHintShortcut';
 import { HINT_SHORTCUT_LABELS } from '../../../lib/config/modal-safety-config';
+import { useAuthStore } from '../../../lib/auth-store';
+import { useFuelStore } from '../../../lib/fuel-store';
+import { FuelBadge } from '../../../components/FuelBadge';
 import BotonSalidaMinijuego from '../shared-game/BotonSalidaMinijuego';
 import {
   barajar,
@@ -350,6 +353,7 @@ export default function AltarDecodificacion({
   onCompletar,
   onSafeExit,
 }: AltarDecodificacionProps) {
+  const userId = useAuthStore((s) => s.user?.id ?? null);
   const esJefeFinal = modal.tipo === 'boss';
 
   // En el Jefe Final está estrictamente prohibido salir con Esc
@@ -445,14 +449,15 @@ export default function AltarDecodificacion({
     if (modal.tipo !== 'tormenta' || resueltoExito !== null) return;
     if (segundosRestantes <= 0) {
       setResueltoExito(false);
+      useFuelStore.getState().consumeFuel(userId, 1, 'letralia-tormenta-timeout');
       setExplicacionActiva(
-        `¡Pasó la tormenta! Las 3 palabras correctas eran: ${modal.reto.correctas.join(', ')}. ${modal.reto.explicacion}`,
+        `¡Pasó la tormenta (-1 combustible)! Las 3 palabras correctas eran: ${modal.reto.correctas.join(', ')}. ${modal.reto.explicacion}`,
       );
       return;
     }
     const timer = setTimeout(() => setSegundosRestantes((s) => s - 1), 1000);
     return () => clearTimeout(timer);
-  }, [modal, segundosRestantes, resueltoExito]);
+  }, [modal, segundosRestantes, resueltoExito, userId]);
 
   /* ── Pista según mecánica ── */
   const pistaTexto = useMemo(() => {
@@ -466,12 +471,24 @@ export default function AltarDecodificacion({
 
   const handleTocarPalabraOracion = (idx: number) => {
     if (modal.tipo !== 'intruso' || resueltoExito !== null) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          userId,
+          'Te quedaste sin combustible (0/25). El tanque se recarga automáticamente a las 6:00 AM.',
+        )
+    ) {
+      onCompletar({ exito: false });
+      return;
+    }
     setIndiceTocado(idx);
     if (idx === modal.reto.indiceIntruso) {
       setIntrusoDetectado(true);
       setMensajeApoyo('¡Encontraste la palabra intrusa! Ahora elige la tablilla correcta para repararla.');
     } else {
-      setMensajeApoyo(`«${modal.reto.palabras[idx]}» está bien escrita. ¡Busca otra palabra que tenga un error!`);
+      useFuelStore.getState().consumeFuel(userId, 1, 'letralia-intruso-palabra-error');
+      setMensajeApoyo(`«${modal.reto.palabras[idx]}» está bien escrita (-1 combustible). ¡Busca otra palabra que tenga un error!`);
     }
   };
 
@@ -526,7 +543,7 @@ export default function AltarDecodificacion({
       } else if (modal.tipo === 'tormenta') {
         onCompletar({
           exito: resueltoExito,
-          desplazamientoExtra: resueltoExito ? 1 : -1,
+          desplazamientoExtra: resueltoExito ? 1 : -3,
         });
       } else if (modal.tipo === 'boss') {
         if (faseBoss < 2) {
@@ -554,12 +571,24 @@ export default function AltarDecodificacion({
         setMensajeApoyo('Toca una de las 3 tablillas de reemplazo para reparar la oración.');
         return;
       }
+      if (
+        !useFuelStore
+          .getState()
+          .ensureFuelForAction(
+            userId,
+            'Te quedaste sin combustible (0/25). El tanque se recarga automáticamente a las 6:00 AM.',
+          )
+      ) {
+        onCompletar({ exito: false });
+        return;
+      }
       if (reemplazoElegido === modal.reto.correcta) {
         setResueltoExito(true);
         setMensajeApoyo(null);
         setExplicacionActiva(modal.reto.explicacion);
       } else {
-        setMensajeApoyo(`«${reemplazoElegido}» no es la forma correcta. Pista: ${modal.reto.pista}`);
+        useFuelStore.getState().consumeFuel(userId, 1, 'letralia-intruso-reemplazo-error');
+        setMensajeApoyo(`«${reemplazoElegido}» no es la forma correcta (-1 combustible). Pista: ${modal.reto.pista}`);
       }
       return;
     }
@@ -569,13 +598,25 @@ export default function AltarDecodificacion({
         setMensajeApoyo('Coloca todas las tablillas de pergamino en las ranuras luminosas del Altar.');
         return;
       }
+      if (
+        !useFuelStore
+          .getState()
+          .ensureFuelForAction(
+            userId,
+            'Te quedaste sin combustible (0/25). El tanque se recarga automáticamente a las 6:00 AM.',
+          )
+      ) {
+        onCompletar({ exito: false });
+        return;
+      }
       const palabrasOrdenadas = ranurasPuente.map((r) => r!.texto);
       if (validarPuente(modal.reto, palabrasOrdenadas)) {
         setResueltoExito(true);
         setMensajeApoyo(null);
         setExplicacionActiva(modal.reto.explicacion);
       } else {
-        setMensajeApoyo('La oración aún no suena coherente. ¡Toca una tablilla del puente para cambiarla de lugar!');
+        useFuelStore.getState().consumeFuel(userId, 1, 'letralia-puente-error');
+        setMensajeApoyo('La oración aún no suena coherente (-1 combustible). ¡Toca una tablilla del puente para cambiarla de lugar!');
       }
       return;
     }
@@ -585,13 +626,27 @@ export default function AltarDecodificacion({
         setMensajeApoyo('Selecciona 3 tablillas para activar las 3 ranuras del escudo del Altar.');
         return;
       }
+      if (
+        !useFuelStore
+          .getState()
+          .ensureFuelForAction(
+            userId,
+            'Te quedaste sin combustible (0/25). El tanque se recarga automáticamente a las 6:00 AM.',
+          )
+      ) {
+        onCompletar({ exito: false, desplazamientoExtra: -3 });
+        return;
+      }
       const aciertos = seleccionTormenta.every((p) => modal.reto.correctas.includes(p));
+      if (!aciertos) {
+        useFuelStore.getState().consumeFuel(userId, 1, 'letralia-tormenta-error');
+      }
       setResueltoExito(aciertos);
       setMensajeApoyo(null);
       setExplicacionActiva(
         aciertos
           ? `¡Escudo Astral activado (+1 casilla de impulso)! ${modal.reto.explicacion}`
-          : `La tormenta te hace retroceder 1 casilla. Las 3 correctas eran: ${modal.reto.correctas.join(', ')}. ${modal.reto.explicacion}`,
+          : `La tormenta te hace retroceder 3 casillas (-1 combustible). Las 3 correctas eran: ${modal.reto.correctas.join(', ')}. ${modal.reto.explicacion}`,
       );
       return;
     }
@@ -602,6 +657,17 @@ export default function AltarDecodificacion({
         setMensajeApoyo('Elige una tablilla para desencriptar el sello actual del códice.');
         return;
       }
+      if (
+        !useFuelStore
+          .getState()
+          .ensureFuelForAction(
+            userId,
+            'Te quedaste sin combustible (0/25) en el combate contra el Guardián. El tanque se recarga a las 6:00 AM.',
+          )
+      ) {
+        onCompletar({ exito: false, esBossFinal: true });
+        return;
+      }
       if (opcionBossActual === fase.correcta) {
         const nuevas: [string | null, string | null, string | null] = [...respuestasBoss];
         nuevas[faseBoss] = opcionBossActual;
@@ -610,7 +676,8 @@ export default function AltarDecodificacion({
         setMensajeApoyo(null);
         setExplicacionActiva(fase.explicacion);
       } else {
-        setMensajeApoyo('Esa pieza no encaja en el códice del Guardián. ¡Lee con atención el relato e inténtalo de nuevo!');
+        useFuelStore.getState().consumeFuel(userId, 1, 'letralia-boss-error');
+        setMensajeApoyo('Esa pieza no encaja en el códice del Guardián (-1 combustible). ¡Lee con atención el relato e inténtalo de nuevo!');
       }
     }
   }, [
@@ -623,6 +690,7 @@ export default function AltarDecodificacion({
     faseBoss,
     opcionBossActual,
     respuestasBoss,
+    userId,
     onCompletar,
   ]);
 
@@ -911,7 +979,8 @@ export default function AltarDecodificacion({
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <FuelBadge compact />
                 <button
                   type="button"
                   onClick={() => setMostrarPista((v) => !v)}
