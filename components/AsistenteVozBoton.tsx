@@ -60,7 +60,6 @@ export default function AsistenteVozBoton({
   tema = 'numerix',
 }: AsistenteVozBotonProps) {
   const [hablando, setHablando] = useState(false);
-  const [fraseActual, setFraseActual] = useState<string | null>(null);
   const [escuchando, setEscuchando] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const [avisoVoz, setAvisoVoz] = useState<string | null>(null);
@@ -104,14 +103,9 @@ export default function AsistenteVozBoton({
     hablarTexto(textoParaLeer, {
       modo,
       onStart: () => setHablando(true),
-      onSegment: (frase) => setFraseActual(frase),
-      onEnd: () => {
-        setHablando(false);
-        setFraseActual(null);
-      },
+      onEnd: () => setHablando(false),
       onError: () => {
         setHablando(false);
-        setFraseActual(null);
         mostrarAvisoTemporal('Tu navegador bloqueó la lectura en voz alta.');
       },
     });
@@ -121,7 +115,6 @@ export default function AsistenteVozBoton({
     if (hablando) {
       detenerVoz();
       setHablando(false);
-      setFraseActual(null);
       return;
     }
     leerAhora();
@@ -136,15 +129,8 @@ export default function AsistenteVozBoton({
       hablarTexto(textoParaLeer, {
         modo,
         onStart: () => setHablando(true),
-        onSegment: (frase) => setFraseActual(frase),
-        onEnd: () => {
-          setHablando(false);
-          setFraseActual(null);
-        },
-        onError: () => {
-          setHablando(false);
-          setFraseActual(null);
-        },
+        onEnd: () => setHablando(false),
+        onError: () => setHablando(false),
       });
     }, 200);
     return () => clearTimeout(t);
@@ -177,7 +163,6 @@ export default function AsistenteVozBoton({
     } else {
       detenerVoz();
       setHablando(false);
-      setFraseActual(null);
       mostrarAvisoTemporal('Lectura automática desactivada.');
     }
   };
@@ -310,35 +295,27 @@ export default function AsistenteVozBoton({
         </button>
       )}
 
-      {/* Espectáculo visual flotante del Asistente Cósmico mientras habla */}
-      {hablando && fraseActual && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[220] w-[92vw] max-w-xl rounded-2xl border ${palette.bannerBorder} bg-slate-950/92 px-4 py-3 shadow-[0_16px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl flex items-center gap-3`}
+      {/* Figura flotante del Asistente Cósmico hablando (sin texto, esquina inferior derecha) */}
+      {hablando && (
+        <button
+          type="button"
+          onClick={handleToggleLeer}
+          aria-label="Asistente Estelar hablando (clic para detener)"
+          title="Asistente Estelar hablando — clic para detener"
+          className={`fixed bottom-5 right-5 z-[240] group flex items-center gap-2 rounded-full border ${palette.bannerBorder} bg-slate-950/90 p-2 pr-3 shadow-[0_12px_36px_rgba(0,0,0,0.65)] backdrop-blur-xl cursor-pointer transition-transform hover:scale-105`}
         >
-          <div className={`relative w-10 h-10 rounded-2xl bg-gradient-to-br ${palette.orbGrad} flex items-center justify-center shrink-0 shadow-lg`}>
-            <span className="text-lg select-none" aria-hidden="true">
+          <span
+            className={`relative w-11 h-11 rounded-full bg-gradient-to-br ${palette.orbGrad} flex items-center justify-center shrink-0 shadow-lg`}
+          >
+            <span className="absolute -inset-1 rounded-full border-2 border-cyan-300/60 animate-ping pointer-events-none" />
+            <span className="text-xl select-none" aria-hidden="true">
               {modo === 'correcta' ? '🌟' : modo === 'incorrecta' ? '💫' : modo === 'boss' ? '⚡' : '🤖'}
             </span>
-          </div>
-          <div className="min-w-0 flex-1 text-left">
-            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-cyan-300">
-              <span>Asistente Estelar en vivo</span>
-              <OndasVozAnimadas activo />
-            </div>
-            <p className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2 mt-0.5">
-              {fraseActual}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleToggleLeer}
-            className="shrink-0 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
-          >
-            Parar
-          </button>
-        </div>
+          </span>
+          <span className="text-cyan-300">
+            <OndasVozAnimadas activo />
+          </span>
+        </button>
       )}
 
       {!hablando && avisoVoz && (

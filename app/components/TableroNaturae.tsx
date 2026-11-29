@@ -939,7 +939,7 @@ export default function TableroNaturae({
               <SoundTogglePill />
             </div>
             <h1
-              className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
+              className="px-11 text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
               style={{
                 background: 'linear-gradient(135deg, #FFFFFF 0%, #6EE7B7 48%, #00FF88 100%)',
                 WebkitBackgroundClip: 'text',

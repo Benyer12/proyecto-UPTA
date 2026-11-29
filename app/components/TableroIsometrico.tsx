@@ -1103,7 +1103,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
               <SoundTogglePill />
             </div>
             <h1
-              className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
+              className="px-11 text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
               style={{
                 background: 'linear-gradient(135deg, #FFFFFF 0%, #7DD3FC 48%, #00F5FF 100%)',
                 WebkitBackgroundClip: 'text',

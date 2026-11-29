@@ -1087,7 +1087,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
               <SoundTogglePill />
             </div>
             <h1
-              className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
+              className="px-11 text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
               style={{
                 color: '#EDE9FE',
                 WebkitTextStroke: '1.5px #312E81',
