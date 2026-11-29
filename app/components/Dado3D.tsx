@@ -21,13 +21,14 @@ const FACE_COLORS: Record<number, string> = {
   6: '#3B0764',
 };
 
+// Ángulo isométrico 3D donde se aprecian 3 caras del cubo con la cara ganadora al frente
 const FACE_ROTATIONS: Record<number, { rotateX: number; rotateY: number }> = {
-  1: { rotateX: -16, rotateY: 18 },
-  2: { rotateX: -16, rotateY: -72 },
-  3: { rotateX: -106, rotateY: 18 },
-  4: { rotateX: 74, rotateY: 18 },
-  5: { rotateX: -16, rotateY: 108 },
-  6: { rotateX: 16, rotateY: 198 },
+  1: { rotateX: -22, rotateY: 26 },
+  2: { rotateX: -22, rotateY: -64 },
+  3: { rotateX: -112, rotateY: 26 },
+  4: { rotateX: 68, rotateY: 26 },
+  5: { rotateX: -22, rotateY: 116 },
+  6: { rotateX: 22, rotateY: 206 },
 };
 
 const DICE_PIP_LAYOUTS: Record<number, number[][]> = {
@@ -55,7 +56,7 @@ function DiceFace({
   themed: boolean;
 }) {
   const pips = DICE_PIP_LAYOUTS[num] || DICE_PIP_LAYOUTS[1];
-  const pipSize = num === 1 ? size * 0.2 : size * 0.155;
+  const pipSize = num === 1 ? size * 0.21 : size * 0.16;
   const isLavender =
     themed &&
     (color.toLowerCase().startsWith('#e') ||
@@ -75,7 +76,7 @@ function DiceFace({
         border: `1.8px solid ${borderColor ?? '#BFDBFE'}`,
         boxShadow: isLavender
           ? `inset 0 0 ${size * 0.14}px ${borderColor ?? color}55`
-          : `inset 0 2px 3px rgba(255, 255, 255, 0.35), inset 0 -4px 10px rgba(3, 6, 20, 0.85)`,
+          : `inset 0 2px 4px rgba(255, 255, 255, 0.38), inset 0 -4px 10px rgba(3, 6, 20, 0.85)`,
         backfaceVisibility: 'hidden',
         WebkitBackfaceVisibility: 'hidden',
       }}
@@ -142,10 +143,18 @@ export default function Dado3D({
   pipColor,
 }: Dado3DProps) {
   const initialFace = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
-  const [rot, setRot] = useState<{ x: number; y: number; z: number }>(() => ({
+  const [pose, setPose] = useState<{
+    x: number;
+    y: number;
+    z: number;
+    jumpY: number;
+    shadowScale: number;
+  }>(() => ({
     x: initialFace.rotateX,
     y: initialFace.rotateY,
     z: 0,
+    jumpY: 0,
+    shadowScale: 1,
   }));
 
   const currentRotRef = useRef({ x: initialFace.rotateX, y: initialFace.rotateY, z: 0 });
@@ -161,13 +170,18 @@ export default function Dado3D({
   useEffect(() => {
     if (!rolling && !isRollingRef.current) {
       const target = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
-      const next = { x: target.rotateX, y: target.rotateY, z: 0 };
-      currentRotRef.current = next;
-      setRot(next);
+      currentRotRef.current = { x: target.rotateX, y: target.rotateY, z: 0 };
+      setPose({
+        x: target.rotateX,
+        y: target.rotateY,
+        z: 0,
+        jumpY: 0,
+        shadowScale: 1,
+      });
     }
   }, [result, rolling]);
 
-  // Animación 3D frame-a-frame con requestAnimationFrame (inmune a prefers-reduced-motion / Modo Ahorro)
+  // Animación 3D física con salto parabólico + rebote + sombra reactiva (requestAnimationFrame a 60fps)
   useEffect(() => {
     if (!rolling || isRollingRef.current) return;
 
@@ -175,37 +189,57 @@ export default function Dado3D({
     const targetFace = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
     const start = { ...currentRotRef.current };
 
-    // Normalizar origen y sumar 3 giros 3D completos en X, 2-3 en Y y 1 giro en Z que aterriza en 0°
     const startXMod = ((start.x % 360) + 360) % 360;
     const startYMod = ((start.y % 360) + 360) % 360;
     const endX = start.x + (targetFace.rotateX - startXMod) + 1080;
     const endY = start.y + (targetFace.rotateY - startYMod) + 720;
     const endZ = start.z + 360;
 
-    const durationMs = 1050;
+    const durationMs = 1080;
     const startTime = performance.now();
 
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const t = Math.min(1, elapsed / durationMs);
-      // Ease-out cúbico suave para desaceleración natural del dado 3D
+
+      // Ease-out cúbico para el giro 3D
       const ease = 1 - Math.pow(1 - t, 3);
 
-      const next = {
+      // Salto principal (0..0.78) + micro-rebote al aterrizar (0.78..1.0)
+      let jumpRatio = 0;
+      if (t < 0.78) {
+        jumpRatio = Math.sin((t / 0.78) * Math.PI);
+      } else {
+        const bt = (t - 0.78) / 0.22;
+        jumpRatio = Math.sin(bt * Math.PI) * 0.24;
+      }
+
+      const jumpY = -jumpRatio * size * 0.44;
+      const shadowScale = 1 - jumpRatio * 0.38;
+
+      const nextRot = {
         x: start.x + (endX - start.x) * ease,
         y: start.y + (endY - start.y) * ease,
         z: start.z + (endZ - start.z) * ease,
       };
 
-      currentRotRef.current = next;
-      setRot(next);
+      currentRotRef.current = nextRot;
+      setPose({
+        ...nextRot,
+        jumpY,
+        shadowScale,
+      });
 
       if (t < 1) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
         const finalClean = { x: targetFace.rotateX, y: targetFace.rotateY, z: 0 };
         currentRotRef.current = finalClean;
-        setRot(finalClean);
+        setPose({
+          ...finalClean,
+          jumpY: 0,
+          shadowScale: 1,
+        });
         isRollingRef.current = false;
         rafRef.current = null;
         onRollCompleteRef.current?.();
@@ -221,7 +255,7 @@ export default function Dado3D({
       }
       isRollingRef.current = false;
     };
-  }, [rolling, result]);
+  }, [rolling, result, size]);
 
   const faceTransforms: Record<number, string> = {
     1: `translateZ(${half}px)`,
@@ -234,14 +268,31 @@ export default function Dado3D({
 
   return (
     <div
-      className="flex items-center justify-center"
+      className="relative flex items-center justify-center"
       style={{
         width: size,
         height: size,
-        perspective: `${size * 7}px`,
+        perspective: `${size * 6.5}px`,
         overflow: 'visible',
       }}
     >
+      {/* Sombra 3D reactiva en la base */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute rounded-full"
+        style={{
+          width: size * 0.82,
+          height: size * 0.22,
+          bottom: -size * 0.16,
+          left: '50%',
+          transform: `translateX(-50%) scale(${pose.shadowScale})`,
+          background: 'radial-gradient(ellipse at center, rgba(2, 6, 23, 0.58) 0%, transparent 72%)',
+          opacity: 0.45 + pose.shadowScale * 0.45,
+          filter: 'blur(3px)',
+        }}
+      />
+
+      {/* Cubo 3D con salto y giro en X, Y, Z */}
       <div
         style={{
           width: size,
@@ -249,7 +300,7 @@ export default function Dado3D({
           position: 'relative',
           transformStyle: 'preserve-3d',
           WebkitTransformStyle: 'preserve-3d',
-          transform: `rotateX(${rot.x}deg) rotateY(${rot.y}deg) rotateZ(${rot.z}deg)`,
+          transform: `translateY(${pose.jumpY}px) rotateX(${pose.x}deg) rotateY(${pose.y}deg) rotateZ(${pose.z}deg)`,
           willChange: 'transform',
         }}
       >
