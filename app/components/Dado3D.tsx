@@ -22,12 +22,12 @@ const FACE_COLORS: Record<number, string> = {
 };
 
 const FACE_ROTATIONS: Record<number, { rotateX: number; rotateY: number }> = {
-  1: { rotateX: -14, rotateY: 18 },
-  2: { rotateX: -14, rotateY: -72 },
-  3: { rotateX: -104, rotateY: 18 },
-  4: { rotateX: 76, rotateY: 18 },
-  5: { rotateX: -14, rotateY: 108 },
-  6: { rotateX: 14, rotateY: 198 },
+  1: { rotateX: -16, rotateY: 18 },
+  2: { rotateX: -16, rotateY: -72 },
+  3: { rotateX: -106, rotateY: 18 },
+  4: { rotateX: 74, rotateY: 18 },
+  5: { rotateX: -16, rotateY: 108 },
+  6: { rotateX: 16, rotateY: 198 },
 };
 
 const DICE_PIP_LAYOUTS: Record<number, number[][]> = {
@@ -68,14 +68,14 @@ function DiceFace({
       style={{
         width: size,
         height: size,
-        borderRadius: size * 0.22,
+        borderRadius: size * 0.12,
         background: isLavender
           ? `radial-gradient(circle at 30% 25%, #ffffff 0%, ${color} 68%, ${borderColor ?? color}88 100%)`
-          : `linear-gradient(145deg, rgba(45, 62, 128, 0.94) 0%, ${color} 52%, rgba(8, 13, 32, 0.96) 100%)`,
+          : `linear-gradient(145deg, rgba(45, 62, 128, 0.96) 0%, ${color} 52%, rgba(8, 13, 32, 0.98) 100%)`,
         border: `1.8px solid ${borderColor ?? '#BFDBFE'}`,
         boxShadow: isLavender
-          ? `inset 0 0 ${size * 0.16}px ${borderColor ?? color}55`
-          : `inset 0 2px 3px rgba(255, 255, 255, 0.35), inset 0 -4px 10px rgba(3, 6, 20, 0.8), 0 0 16px rgba(147, 197, 253, 0.22)`,
+          ? `inset 0 0 ${size * 0.14}px ${borderColor ?? color}55`
+          : `inset 0 2px 3px rgba(255, 255, 255, 0.35), inset 0 -4px 10px rgba(3, 6, 20, 0.85)`,
         backfaceVisibility: 'hidden',
         WebkitBackfaceVisibility: 'hidden',
       }}
@@ -85,7 +85,7 @@ function DiceFace({
           className="absolute pointer-events-none"
           style={{
             inset: size * 0.08,
-            borderRadius: size * 0.15,
+            borderRadius: size * 0.08,
             border: '1px solid rgba(191, 219, 254, 0.22)',
             background:
               'radial-gradient(circle at 30% 22%, rgba(226, 238, 255, 0.14) 0%, transparent 60%)',
@@ -142,59 +142,86 @@ export default function Dado3D({
   pipColor,
 }: Dado3DProps) {
   const initialFace = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
-  const [rot, setRot] = useState<{ x: number; y: number }>(() => ({
+  const [rot, setRot] = useState<{ x: number; y: number; z: number }>(() => ({
     x: initialFace.rotateX,
     y: initialFace.rotateY,
+    z: 0,
   }));
 
-  const cumulativeTurnsRef = useRef({ x: 0, y: 0 });
+  const currentRotRef = useRef({ x: initialFace.rotateX, y: initialFace.rotateY, z: 0 });
   const isRollingRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafRef = useRef<number | null>(null);
   const onRollCompleteRef = useRef(onRollComplete);
   onRollCompleteRef.current = onRollComplete;
 
-  const half = size / 2;
+  const half = size / 2 - 0.5;
   const themed = Boolean(faceColor);
 
+  // Sincronizar cara visible cuando no está rodando
   useEffect(() => {
     if (!rolling && !isRollingRef.current) {
       const target = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
-      setRot({
-        x: target.rotateX + cumulativeTurnsRef.current.x,
-        y: target.rotateY + cumulativeTurnsRef.current.y,
-      });
+      const next = { x: target.rotateX, y: target.rotateY, z: 0 };
+      currentRotRef.current = next;
+      setRot(next);
     }
   }, [result, rolling]);
 
+  // Animación 3D frame-a-frame con requestAnimationFrame (inmune a prefers-reduced-motion / Modo Ahorro)
   useEffect(() => {
-    if (rolling && !isRollingRef.current) {
-      isRollingRef.current = true;
-      const target = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
+    if (!rolling || isRollingRef.current) return;
 
-      // 3 giros completos en 3D (X e Y) con transición CSS 3D nativa fluida
-      cumulativeTurnsRef.current = {
-        x: cumulativeTurnsRef.current.x + 1080,
-        y: cumulativeTurnsRef.current.y + 1080,
+    isRollingRef.current = true;
+    const targetFace = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
+    const start = { ...currentRotRef.current };
+
+    // Normalizar origen y sumar 3 giros 3D completos en X, 2-3 en Y y 1 giro en Z que aterriza en 0°
+    const startXMod = ((start.x % 360) + 360) % 360;
+    const startYMod = ((start.y % 360) + 360) % 360;
+    const endX = start.x + (targetFace.rotateX - startXMod) + 1080;
+    const endY = start.y + (targetFace.rotateY - startYMod) + 720;
+    const endZ = start.z + 360;
+
+    const durationMs = 1050;
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+      // Ease-out cúbico suave para desaceleración natural del dado 3D
+      const ease = 1 - Math.pow(1 - t, 3);
+
+      const next = {
+        x: start.x + (endX - start.x) * ease,
+        y: start.y + (endY - start.y) * ease,
+        z: start.z + (endZ - start.z) * ease,
       };
 
-      setRot({
-        x: target.rotateX + cumulativeTurnsRef.current.x,
-        y: target.rotateY + cumulativeTurnsRef.current.y,
-      });
+      currentRotRef.current = next;
+      setRot(next);
 
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        const finalClean = { x: targetFace.rotateX, y: targetFace.rotateY, z: 0 };
+        currentRotRef.current = finalClean;
+        setRot(finalClean);
         isRollingRef.current = false;
+        rafRef.current = null;
         onRollCompleteRef.current?.();
-      }, 1050);
-    }
-  }, [rolling, result]);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+      }
     };
-  }, []);
+
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      isRollingRef.current = false;
+    };
+  }, [rolling, result]);
 
   const faceTransforms: Record<number, string> = {
     1: `translateZ(${half}px)`,
@@ -211,7 +238,7 @@ export default function Dado3D({
       style={{
         width: size,
         height: size,
-        perspective: `${size * 9}px`,
+        perspective: `${size * 7}px`,
         overflow: 'visible',
       }}
     >
@@ -222,8 +249,7 @@ export default function Dado3D({
           position: 'relative',
           transformStyle: 'preserve-3d',
           WebkitTransformStyle: 'preserve-3d',
-          transform: `rotateX(${rot.x}deg) rotateY(${rot.y}deg)`,
-          transition: 'transform 1.02s cubic-bezier(0.22, 1, 0.36, 1)',
+          transform: `rotateX(${rot.x}deg) rotateY(${rot.y}deg) rotateZ(${rot.z}deg)`,
           willChange: 'transform',
         }}
       >
