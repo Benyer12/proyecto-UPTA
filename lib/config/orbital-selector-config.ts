@@ -220,67 +220,84 @@ export interface OrbitalNodePlacement {
 }
 
 const PRESET_3_NODES: OrbitalNodePlacement[] = [
-  // Nivel 1 (FASE-01): Derecha-centro (protagonista)
+  // Nivel 1 (FASE-01): Arriba-derecha (sin solapamiento con Nivel 3)
   {
-    cardXPercent: 78.5,
-    cardYPercent: 45.5,
-    cardAnchorSvgX: 646,
-    cardAnchorSvgY: 245,
+    cardXPercent: 79.5,
+    cardYPercent: 24.0,
+    cardAnchorSvgX: 655,
+    cardAnchorSvgY: 130,
     diamondSvgX: 604,
-    diamondSvgY: 245,
-    orbitTouchSvgX: 584,
-    orbitTouchSvgY: 256,
+    diamondSvgY: 158,
+    orbitTouchSvgX: 568,
+    orbitTouchSvgY: 196,
     reticleAxis: 'vertical',
     ringIndex: 0,
   },
-  // Nivel 2 (FASE-02): Arriba-izquierda
+  // Nivel 2 (FASE-02): Izquierda-centro
   {
-    cardXPercent: 28.5,
-    cardYPercent: 26.5,
-    cardAnchorSvgX: 285,
-    cardAnchorSvgY: 196,
-    diamondSvgX: 285,
-    diamondSvgY: 234,
-    orbitTouchSvgX: 285,
-    orbitTouchSvgY: 284,
-    reticleAxis: 'horizontal',
+    cardXPercent: 20.5,
+    cardYPercent: 50.0,
+    cardAnchorSvgX: 345,
+    cardAnchorSvgY: 270,
+    diamondSvgX: 392,
+    diamondSvgY: 270,
+    orbitTouchSvgX: 418,
+    orbitTouchSvgY: 270,
+    reticleAxis: 'vertical',
     ringIndex: 1,
   },
-  // Nivel 3 (FASE-03): Abajo-derecha
+  // Nivel 3 (JEFE-03): Abajo-derecha (amplia separación respecto a Nivel 1)
   {
-    cardXPercent: 70.5,
-    cardYPercent: 75.5,
-    cardAnchorSvgX: 588,
-    cardAnchorSvgY: 408,
-    diamondSvgX: 554,
-    diamondSvgY: 408,
-    orbitTouchSvgX: 534,
-    orbitTouchSvgY: 408,
+    cardXPercent: 79.5,
+    cardYPercent: 76.0,
+    cardAnchorSvgX: 655,
+    cardAnchorSvgY: 410,
+    diamondSvgX: 604,
+    diamondSvgY: 382,
+    orbitTouchSvgX: 568,
+    orbitTouchSvgY: 344,
     reticleAxis: 'vertical',
     ringIndex: 2,
   },
 ];
 
 const PRESET_2_NODES: OrbitalNodePlacement[] = [
-  PRESET_3_NODES[0],
+  {
+    ...PRESET_3_NODES[0],
+    cardYPercent: 50.0,
+    cardAnchorSvgY: 270,
+    diamondSvgY: 270,
+    orbitTouchSvgY: 270,
+  },
   PRESET_3_NODES[1],
 ];
 
 const PRESET_4_NODES: OrbitalNodePlacement[] = [
   PRESET_3_NODES[0],
-  PRESET_3_NODES[1],
-  PRESET_3_NODES[2],
   {
-    cardXPercent: 26.5,
-    cardYPercent: 74.5,
-    cardAnchorSvgX: 382,
-    cardAnchorSvgY: 402,
-    diamondSvgX: 420,
-    diamondSvgY: 402,
-    orbitTouchSvgX: 442,
-    orbitTouchSvgY: 392,
+    cardXPercent: 20.5,
+    cardYPercent: 24.0,
+    cardAnchorSvgX: 345,
+    cardAnchorSvgY: 130,
+    diamondSvgX: 396,
+    diamondSvgY: 158,
+    orbitTouchSvgX: 432,
+    orbitTouchSvgY: 196,
     reticleAxis: 'vertical',
     ringIndex: 1,
+  },
+  PRESET_3_NODES[2],
+  {
+    cardXPercent: 20.5,
+    cardYPercent: 76.0,
+    cardAnchorSvgX: 345,
+    cardAnchorSvgY: 410,
+    diamondSvgX: 396,
+    diamondSvgY: 382,
+    orbitTouchSvgX: 432,
+    orbitTouchSvgY: 344,
+    reticleAxis: 'vertical',
+    ringIndex: 2,
   },
 ];
 
@@ -339,7 +356,7 @@ export const ORBITAL_UI_COPY = {
   statusLocked: 'BLOQUEADO',
   statusGuardian: 'GUARDIÁN',
   ctaStart: 'INICIAR MISIÓN',
-  ctaReplay: 'REJUGAR MISIÓN',
+  ctaReplay: 'VOLVER A JUGAR',
   ctaKeyHint: 'ENTER',
   emptyLevelsMessage: 'Este módulo orbital aún no tiene misiones registradas.',
 } as const;
