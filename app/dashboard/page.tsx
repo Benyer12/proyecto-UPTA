@@ -7,9 +7,10 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import PlanetVisual from '../components/PlanetVisual';
 import { LiquidGlass } from '../../components/ui/glasscn/liquid-glass';
 import ThemeTogglePill from '../../components/ThemeTogglePill';
-import SoundTogglePill from '../../components/SoundTogglePill';
 import EasyReadingTogglePill from '../../components/EasyReadingTogglePill';
 import RoleAvatar from '../../components/RoleAvatar';
+import { DashboardSkeleton, OrbitalSpinner } from '../../components/ui/PanelSkeletons';
+import LottieAnimation from '../../components/ui/LottieAnimation';
 import { useAuthStore } from '../../lib/auth-store';
 import { useThemeStore } from '../../lib/theme-store';
 import { MOCK_PLANETS, MOCK_PROGRESS } from '../../lib/mock-data';
@@ -291,7 +292,6 @@ function StudentDashboardView({
 
           <div className="flex items-center gap-3 flex-wrap justify-end">
             <EasyReadingTogglePill showLabels />
-            <SoundTogglePill />
             <ThemeTogglePill showLabels />
 
             <LiquidGlass
@@ -307,7 +307,7 @@ function StudentDashboardView({
                   Estrellas
                 </div>
                 <div className="text-lg sm:text-xl font-black text-white tabular-nums">
-                  {loadingProgress ? '...' : totalStars}
+                  {loadingProgress ? <OrbitalSpinner size="xs" /> : totalStars}
                 </div>
               </div>
             </LiquidGlass>
@@ -317,9 +317,12 @@ function StudentDashboardView({
 
       {/* 2. ENCABEZADO CENTRAL LIMPIO */}
       <div className="text-center space-y-2 pt-1">
-        <h2 className="text-3xl sm:text-5xl font-black tracking-wide uppercase bg-gradient-to-b from-white via-[#BAE6FD] to-[#7DD3FC] bg-clip-text text-transparent">
-          MAPAS ESTELARES
-        </h2>
+        <div className="inline-flex items-center justify-center gap-2.5">
+          <LottieAnimation preset="planet" size={38} />
+          <h2 className="text-3xl sm:text-5xl font-black tracking-wide uppercase bg-gradient-to-b from-white via-[#BAE6FD] to-[#7DD3FC] bg-clip-text text-transparent">
+            MAPAS ESTELARES
+          </h2>
+        </div>
         <p className="text-sm sm:text-base text-white/75 font-medium">
           Selecciona un planeta para comenzar tu misión
         </p>
@@ -556,13 +559,7 @@ export default function Dashboard() {
   }, [mounted, user, router]);
 
   if (!mounted) {
-    return (
-      <div className="relative min-h-[60vh] flex items-center justify-center px-6">
-        <p className="text-sm font-medium text-white/65" role="status">
-          Cargando tus mapas estelares...
-        </p>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (!user) {

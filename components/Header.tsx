@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuthStore } from '../lib/auth-store';
 import { useThemeStore } from '../lib/theme-store';
+import { useSettingsStore } from '../lib/settings-store';
 import { supabase } from '../lib/supabase';
 import {
   hayConexionInternet,
@@ -15,9 +16,9 @@ import LiquidGlassToast, {
   type LiquidGlassToastData,
 } from '../app/components/LiquidGlassToast';
 import { LiquidGlass } from './ui/glasscn/liquid-glass';
-import ThemeTogglePill from './ThemeTogglePill';
-import SoundTogglePill from './SoundTogglePill';
-import EasyReadingTogglePill from './EasyReadingTogglePill';
+import GlassTooltip from './ui/GlassTooltip';
+import { OrbitalSpinner } from './ui/PanelSkeletons';
+import LottieAnimation from './ui/LottieAnimation';
 import type { LoginData, RegisterData } from '../shared/types';
 
 interface DropdownParticle {
@@ -63,6 +64,7 @@ const DROPDOWN_LIGHT_PALETTE = [
 function DropdownAntigravityCanvas() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const theme = useThemeStore((s) => s.theme);
+  const isEco = useSettingsStore((s) => s.designMode === 'eco');
   const themeRef = useRef(theme);
 
   useEffect(() => {
@@ -70,6 +72,7 @@ function DropdownAntigravityCanvas() {
   }, [theme]);
 
   useEffect(() => {
+    if (isEco) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -269,7 +272,9 @@ function DropdownAntigravityCanvas() {
       ro.disconnect();
       window.removeEventListener('pointermove', handlePointerMove);
     };
-  }, [theme]);
+  }, [theme, isEco]);
+
+  if (isEco) return null;
 
   return (
     <canvas
@@ -337,10 +342,25 @@ function PlanetChipGlyph({ id, color }: { id: 'numerix' | 'letralia' | 'naturae'
   );
 }
 
+function GearIcon({ className = 'w-[18px] h-[18px]' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3.1" stroke="currentColor" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 const ADMIN_NAV_ITEMS = [
   { href: '/admin', label: 'Roles' },
   { href: '/admin/pendientes', label: 'Pendientes', isPending: true },
-  { href: '/admin/usuarios', label: 'Usuarios' },
+  { href: '/admin/usuarios', label: 'Edición' },
   { href: '/asignaciones', label: 'Asignaciones' },
   { href: '/minijuegos', label: 'Minijuegos' },
 ];
@@ -384,6 +404,14 @@ export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const { user, token, login, register, logout, getRedirect } = useAuthStore();
+  const initSettings = useSettingsStore((s) => s.initSettings);
+  const settingsInitialized = useSettingsStore((s) => s.initialized);
+
+  useEffect(() => {
+    if (!settingsInitialized) {
+      initSettings();
+    }
+  }, [settingsInitialized, initSettings]);
 
   const [isOpen, setIsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -610,6 +638,10 @@ export default function Header() {
     router.push('/');
   };
 
+  if (pathname?.startsWith('/juego')) {
+    return null;
+  }
+
   return (
     <>
     <header className="fixed top-3 left-0 w-full z-40 px-3 sm:px-6 pointer-events-none">
@@ -780,10 +812,21 @@ export default function Header() {
                 </button>
               )}
 
-              {/* Botones compactos de lectura fácil, sonido y tema en la barra superior */}
-              <EasyReadingTogglePill compact className="hidden sm:inline-flex" />
-              <SoundTogglePill className="hidden sm:inline-flex" />
-              <ThemeTogglePill className="hidden sm:inline-flex" />
+              {/* Único botón de Configuración (engranaje mecánico) en el panel superior */}
+              <GlassTooltip label="Configuración" placement="bottom">
+                <Link
+                  href="/configuracion"
+                  aria-label="Abrir configuración de la plataforma"
+                  data-active-pill={pathname === '/configuracion' ? 'true' : undefined}
+                  className={`hidden sm:inline-flex items-center justify-center w-[38px] h-[38px] rounded-full border transition-colors shrink-0 ${
+                    pathname === '/configuracion'
+                      ? 'bg-[#0F172A]/85 text-white border-[#67E8F9]/60 shadow-[0_0_16px_rgba(103,232,249,0.35)]'
+                      : 'bg-[#060a18]/[0.45] border-white/[0.16] text-white/80 hover:text-white hover:bg-white/[0.12]'
+                  }`}
+                >
+                  <LottieAnimation preset="gear" size={20} speed={0.75} />
+                </Link>
+              </GlassTooltip>
 
               {/* Botón menú móvil / tablet con etiqueta visible */}
               <button
@@ -882,16 +925,18 @@ export default function Header() {
                   )}
                 </>
               )}
-              <div className="pt-2 mt-1 border-t border-white/10 flex flex-wrap items-center justify-between gap-2.5 px-2">
-                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-white/55">
-                  Preferencias
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  <EasyReadingTogglePill showLabels />
-                  <SoundTogglePill showLabels />
-                  <ThemeTogglePill showLabels />
-                </div>
-              </div>
+              <Link
+                href="/configuracion"
+                onClick={() => setMobileMenuOpen(false)}
+                className={`min-h-[44px] flex items-center gap-2 text-sm font-semibold px-3.5 py-2 rounded-xl transition-all ${
+                  pathname === '/configuracion'
+                    ? 'bg-white text-black'
+                    : 'text-white/85 hover:text-white hover:bg-white/[0.07]'
+                }`}
+              >
+                <GearIcon className="w-4 h-4 shrink-0" />
+                <span>Configuración</span>
+              </Link>
             </div>
           </motion.div>
         )}
@@ -922,8 +967,8 @@ export default function Header() {
             initial={{ opacity: 0, y: -10, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            transition={{ duration: 0.24, ease: 'easeOut' }}
-            className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-3xl liquid-glass-dropdown"
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-3xl liquid-glass-dropdown will-change-transform"
           >
             {/* Lienzo de partículas Antigravity dentro del panel desplegable */}
             <DropdownAntigravityCanvas />
@@ -1099,9 +1144,10 @@ export default function Header() {
                         <button
                           type="submit"
                           disabled={loading}
-                          className="w-full min-h-[46px] bg-white hover:bg-white/90 text-black font-semibold py-3 rounded-full text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer mt-2"
+                          className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 bg-white hover:bg-white/90 text-black font-semibold py-3 rounded-full text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer mt-2"
                         >
-                          {loading ? 'Conectando...' : 'Entrar a mi cuenta'}
+                          {loading && <OrbitalSpinner size="xs" />}
+                          <span>{loading ? 'Conectando...' : 'Entrar a mi cuenta'}</span>
                         </button>
                       </form>
                     )}
@@ -1233,9 +1279,10 @@ export default function Header() {
                             <button
                               type="submit"
                               disabled={loading}
-                              className="w-full min-h-[46px] bg-white hover:bg-white/90 text-black font-semibold py-3 rounded-full text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                              className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 bg-white hover:bg-white/90 text-black font-semibold py-3 rounded-full text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                             >
-                              {loading ? 'Creando cuenta...' : 'Registrar cuenta'}
+                              {loading && <OrbitalSpinner size="xs" />}
+                              <span>{loading ? 'Creando cuenta...' : 'Registrar cuenta'}</span>
                             </button>
 
                             <p className="text-[11px] text-white/50 text-center">

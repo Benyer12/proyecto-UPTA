@@ -101,8 +101,20 @@ export function OrbitalRetroCard({
   // En la imagen de referencia, la misión disponible o enfocada muestra la tarjeta completa con subtítulo, 3 estrellas y botón INICIAR MISIÓN [ENTER].
   // Las misiones bloqueadas no seleccionadas se muestran en formato compacto técnico (Nivel 2 y Nivel 3 en la imagen).
   const showExpandedCard = isUnlocked || isSelected;
-  const filledSegments = isCompleted ? 5 : isUnlocked ? (level.isBoss ? 5 : 3) : 0;
-  const earnedStars = progress?.stars ?? 0;
+  const earnedStars = Math.min(7, Math.max(0, Number(progress?.stars) || 0));
+  const filledSegments = isCompleted
+    ? 5
+    : earnedStars > 0
+      ? Math.min(5, Math.ceil((earnedStars / 7) * 5))
+      : 0;
+  const displayStars =
+    earnedStars <= 0
+      ? 0
+      : earnedStars >= 6
+        ? 3
+        : earnedStars >= 5
+          ? 2
+          : 1;
 
   let statusLabel: string = ORBITAL_UI_COPY.statusLocked;
   if (isCompleted) {
@@ -402,13 +414,13 @@ export function OrbitalRetroCard({
               <div
                 className="flex items-center gap-0.5"
                 aria-label={
-                  isCompleted
-                    ? `${earnedStars} de 3 estrellas obtenidas`
-                    : '3 estrellas disponibles en esta misión'
+                  earnedStars > 0
+                    ? `${earnedStars} estrellas obtenidas en esta misión`
+                    : 'Sin estrellas obtenidas aún'
                 }
               >
                 {[1, 2, 3].map((starNumber) => {
-                  const starGold = isCompleted ? starNumber <= earnedStars : isUnlocked;
+                  const starGold = starNumber <= displayStars;
                   return <IconStar key={starNumber} filled={starGold} />;
                 })}
               </div>

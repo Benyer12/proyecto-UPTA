@@ -16,6 +16,9 @@ import LiquidGlassToast, {
 } from '../../components/LiquidGlassToast';
 import { LiquidGlass } from '../../../components/ui/glasscn/liquid-glass';
 import RoleAvatar from '../../../components/RoleAvatar';
+import GlassTooltip from '../../../components/ui/GlassTooltip';
+import { AdminPanelSkeleton, OrbitalSpinner, UserListSkeleton } from '../../../components/ui/PanelSkeletons';
+import { runViewTransition } from '../../../lib/view-transitions';
 
 type EditableRole = 'student' | 'tutor';
 
@@ -148,24 +151,28 @@ export default function AdminUsuariosPage() {
   );
 
   const abrirEditor = useCallback((u: UsuarioEditableDB) => {
-    setEditingUser(u);
-    setForm({
-      nombre: u.nombre ?? '',
-      usuario: u.usuario ?? '',
-      correo: u.correo ?? '',
-      contrasena: u.contrasena ?? '',
-      role: u.role === 'tutor' ? 'tutor' : 'student',
-      status: u.status !== false,
-    });
-    setShowPassword(false);
-    setFormError(null);
+    runViewTransition(() => {
+      setEditingUser(u);
+      setForm({
+        nombre: u.nombre ?? '',
+        usuario: u.usuario ?? '',
+        correo: u.correo ?? '',
+        contrasena: u.contrasena ?? '',
+        role: u.role === 'tutor' ? 'tutor' : 'student',
+        status: u.status !== false,
+      });
+      setShowPassword(false);
+      setFormError(null);
+    }, 'edit');
   }, []);
 
   const cerrarEditor = useCallback(() => {
     if (saving) return;
-    setEditingUser(null);
-    setFormError(null);
-    setShowPassword(false);
+    runViewTransition(() => {
+      setEditingUser(null);
+      setFormError(null);
+      setShowPassword(false);
+    }, 'edit');
   }, [saving]);
 
   const cargarUsuarios = useCallback(async () => {
@@ -290,14 +297,14 @@ export default function AdminUsuariosPage() {
       if (nuevoStatus) {
         mostrarToast({
           variant: 'activated',
-          eyebrow: res.syncedToCloud ? 'ESTADO ACTUALIZADO · ACTIVO' : 'GUARDADO EN BD LOCAL · ACTIVO',
+          eyebrow: res.syncedToCloud ? 'ESTADO ACTUALIZADO · ACTIVO' : 'GUARDADO EN ESTE EQUIPO · ACTIVO',
           title: 'Cuenta habilitada',
           message: `${u.nombre} ahora se encuentra activo${res.syncedToCloud ? '' : ' (pendiente por subir)'}.`,
         });
       } else {
         mostrarToast({
           variant: 'deactivated',
-          eyebrow: res.syncedToCloud ? 'ESTADO ACTUALIZADO · INACTIVO' : 'GUARDADO EN BD LOCAL · INACTIVO',
+          eyebrow: res.syncedToCloud ? 'ESTADO ACTUALIZADO · INACTIVO' : 'GUARDADO EN ESTE EQUIPO · INACTIVO',
           title: 'Cuenta suspendida',
           message: `${u.nombre} ahora está inactivo${res.syncedToCloud ? '' : ' (pendiente por subir)'}.`,
         });
@@ -449,7 +456,7 @@ export default function AdminUsuariosPage() {
         } else {
           mostrarToast({
             variant: 'saved',
-            eyebrow: res.syncedToCloud ? 'REGISTRO SINCRONIZADO' : 'GUARDADO EN BD LOCAL · SIN CONEXIÓN',
+            eyebrow: res.syncedToCloud ? 'REGISTRO SINCRONIZADO' : 'GUARDADO EN ESTE EQUIPO · SIN INTERNET',
             title: 'Perfil actualizado',
             message: res.syncedToCloud
               ? `La información de ${cleanNombre} se actualizó correctamente en la base de datos.`
@@ -468,7 +475,8 @@ export default function AdminUsuariosPage() {
     }
   };
 
-  if (!mounted || !user || user.role !== 'admin') return null;
+  if (!mounted) return <AdminPanelSkeleton label="Cargando directorio de usuarios..." />;
+  if (!user || user.role !== 'admin') return null;
 
   return (
     <div className="relative min-h-screen px-5 sm:px-8 lg:px-12 py-8 sm:py-12">
@@ -531,19 +539,23 @@ export default function AdminUsuariosPage() {
               </div>
             </LiquidGlass>
 
-            <button
-              type="button"
-              onClick={cargarUsuarios}
-              disabled={loading}
-              className="min-h-[42px] rounded-full border border-white/15 bg-white/[0.06] hover:bg-white hover:text-black text-white text-xs font-semibold px-4 transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {loading ? 'Sincronizando...' : 'Actualizar'}
-            </button>
+            <GlassTooltip label="Actualizar lista de usuarios" placement="bottom">
+              <button
+                type="button"
+                onClick={cargarUsuarios}
+                disabled={loading}
+                className="min-h-[42px] inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white hover:text-black text-white text-xs font-semibold px-4 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                {loading && <OrbitalSpinner size="xs" />}
+                <span>{loading ? 'Sincronizando...' : 'Actualizar'}</span>
+              </button>
+            </GlassTooltip>
           </div>
         </section>
 
         {/* Hoja cristalina unificada con barra de búsqueda y filtros integrados */}
         <LiquidGlass
+          ether
           blur={5}
           refraction={8}
           bezel={0.2}
@@ -586,7 +598,7 @@ export default function AdminUsuariosPage() {
                     key={opt.id}
                     type="button"
                     aria-pressed={filtroRol === opt.id}
-                    onClick={() => setFiltroRol(opt.id)}
+                    onClick={() => runViewTransition(() => setFiltroRol(opt.id), 'choice')}
                     className={`min-h-[34px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                       filtroRol === opt.id
                         ? 'bg-white text-black font-semibold'
@@ -614,7 +626,7 @@ export default function AdminUsuariosPage() {
                     key={opt.id}
                     type="button"
                     aria-pressed={filtroEstado === opt.id}
-                    onClick={() => setFiltroEstado(opt.id)}
+                    onClick={() => runViewTransition(() => setFiltroEstado(opt.id), 'choice')}
                     className={`min-h-[34px] px-3 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                       filtroEstado === opt.id
                         ? 'bg-white text-black font-semibold'
@@ -629,9 +641,7 @@ export default function AdminUsuariosPage() {
           </div>
 
           {loading ? (
-            <div className="p-12 text-center" role="status">
-              <p className="text-sm text-white/55">Cargando estudiantes y tutores...</p>
-            </div>
+            <UserListSkeleton rows={6} actionButtons={2} />
           ) : loadError ? (
             <div role="alert" className="p-10 text-center space-y-4">
               <p className="text-sm text-rose-200 font-medium">{loadError}</p>
@@ -717,26 +727,37 @@ export default function AdminUsuariosPage() {
                     </div>
 
                     <div className="flex items-center gap-2 self-end md:self-center shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleEstadoRapido(u)}
-                        disabled={isToggling}
-                        className={`min-h-[38px] text-xs font-medium px-3.5 py-1.5 rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
-                          isActivo
-                            ? 'border-white/12 bg-white/[0.04] text-white/75 hover:border-rose-400/40 hover:bg-rose-500/15 hover:text-rose-200'
-                            : 'border-[#6EE7B7]/35 bg-emerald-500/12 text-[#A7F3D0] hover:bg-emerald-500/25'
-                        }`}
+                      <GlassTooltip
+                        label={isActivo ? 'Desactivar acceso temporalmente' : 'Reactivar acceso del usuario'}
+                        placement="top"
                       >
-                        {isToggling ? '...' : isActivo ? 'Desactivar' : 'Activar'}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleEstadoRapido(u)}
+                          disabled={isToggling}
+                          className={`min-h-[38px] inline-flex items-center justify-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
+                            isActivo
+                              ? 'border-white/12 bg-white/[0.04] text-white/75 hover:border-rose-400/40 hover:bg-rose-500/15 hover:text-rose-200'
+                              : 'border-[#6EE7B7]/35 bg-emerald-500/12 text-[#A7F3D0] hover:bg-emerald-500/25'
+                          }`}
+                        >
+                          {isToggling ? (
+                            <OrbitalSpinner size="xs" />
+                          ) : (
+                            <span>{isActivo ? 'Desactivar' : 'Activar'}</span>
+                          )}
+                        </button>
+                      </GlassTooltip>
 
-                      <button
-                        type="button"
-                        onClick={() => abrirEditor(u)}
-                        className="min-h-[38px] text-xs font-semibold bg-white hover:bg-white/90 text-black px-4 py-1.5 rounded-full cursor-pointer transition-colors"
-                      >
-                        Editar
-                      </button>
+                      <GlassTooltip label="Editar nombre, usuario, correo o contraseña" placement="top">
+                        <button
+                          type="button"
+                          onClick={() => abrirEditor(u)}
+                          className="min-h-[38px] text-xs font-semibold bg-white hover:bg-white/90 text-black px-4 py-1.5 rounded-full cursor-pointer transition-colors"
+                        >
+                          Editar
+                        </button>
+                      </GlassTooltip>
                     </div>
                   </div>
                 );

@@ -12,6 +12,9 @@ import RoleAvatar from '../../../components/RoleAvatar';
 import TeacherReportIACard, {
   type EstudianteParaReporte,
 } from '../../../components/TeacherReportIACard';
+import GlassTooltip from '../../../components/ui/GlassTooltip';
+import { AdminPanelSkeleton, TutorIASkeleton } from '../../../components/ui/PanelSkeletons';
+import LottieAnimation from '../../../components/ui/LottieAnimation';
 
 const TOTAL_NIVELES_DEFAULT = 12;
 
@@ -90,7 +93,8 @@ export default function MaestroIAPage() {
     }
   };
 
-  if (!mounted || !user || (user.role !== 'tutor' && user.role !== 'docente')) return null;
+  if (!mounted) return <AdminPanelSkeleton label="Cargando Copiloto IA..." />;
+  if (!user || (user.role !== 'tutor' && user.role !== 'docente')) return null;
 
   return (
     <div className="relative min-h-screen px-5 sm:px-8 lg:px-12 py-8 sm:py-12">
@@ -103,8 +107,8 @@ export default function MaestroIAPage() {
             <RoleAvatar role="tutor" name={user.name} size={56} className="mt-1" />
             <div className="space-y-2.5">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#D8B4FE]/35 bg-[#D8B4FE]/10 px-3.5 py-1.5 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] text-[#E9D5FF] shadow-[0_0_20px_-6px_rgba(216,180,254,0.4)]">
-                <span className="h-2 w-2 rounded-full bg-[#D8B4FE]" aria-hidden="true" />
-                Copiloto IA · Reportes y Mejora
+                <LottieAnimation preset="sparkle" size={18} />
+                <span>Copiloto IA · Reportes y Mejora</span>
               </div>
               <h1
                 id="tutor-ia-heading"
@@ -119,18 +123,18 @@ export default function MaestroIAPage() {
             </div>
           </div>
 
-          <Link
-            href="/maestro"
-            className="min-h-[42px] inline-flex items-center justify-center rounded-full border border-white/15 bg-white/[0.06] hover:bg-white hover:text-black text-white text-xs font-semibold px-5 transition-colors self-start lg:self-auto shrink-0"
-          >
-            ← Volver a Mis Estudiantes
-          </Link>
+          <GlassTooltip label="Regresar al resumen de estudiantes" placement="left">
+            <Link
+              href="/maestro"
+              className="min-h-[42px] inline-flex items-center justify-center rounded-full border border-white/15 bg-white/[0.06] hover:bg-white hover:text-black text-white text-xs font-semibold px-5 transition-colors self-start lg:self-auto shrink-0"
+            >
+              ← Volver a Mis Estudiantes
+            </Link>
+          </GlassTooltip>
         </section>
 
         {loading ? (
-          <div className="py-16 text-center text-sm text-white/60">
-            Cargando progreso de estudiantes para el análisis IA...
-          </div>
+          <TutorIASkeleton />
         ) : (
           <TeacherReportIACard
             tutorName={user.name || 'Tutor'}

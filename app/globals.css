@@ -528,8 +528,10 @@ html[data-theme="light"] [data-liquid-glass="true"][data-reading-priority="true"
 }
 
 html[data-theme="light"] [data-theme-toggle="true"] {
-  background-color: rgba(255, 255, 255, 0.22) !important;
-  border-color: rgba(255, 255, 255, 0.76) !important;
+  background-color: rgba(255, 255, 255, 0.34) !important;
+  border: 1px solid rgba(255, 255, 255, 0.86) !important;
+  border-radius: 9999px !important;
+  overflow: hidden !important;
   box-shadow:
     inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
     0 10px 26px -16px rgba(30, 64, 175, 0.18) !important;
@@ -1205,4 +1207,360 @@ html[data-easy-reading="true"] [data-orbital-selector="true"] button {
 html[data-easy-reading="true"] .animate-pulse,
 html[data-easy-reading="true"] .animate-bounce {
   animation: none !important;
+}
+
+/* ============================================================================
+   MODO DISEÑO DE AHORRO (html[data-design-mode="eco"])
+   Mantiene fondo y colores originales eliminando blurs pesados, SVG refraction,
+   brillos complejos y blending costoso para PCs de bajos recursos sin lag.
+   ============================================================================ */
+
+html[data-design-mode="eco"] [data-liquid-glass="true"]:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-panel:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-pill:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-btn:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-inset:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-header:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-dropdown:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-modal:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-input:not([data-game-board="true"] *),
+html[data-design-mode="eco"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-design-mode="eco"] [data-liquid-glass="true"]:not([data-game-board="true"] *):not([data-reading-priority="true"]),
+html[data-design-mode="eco"] .liquid-glass:not([data-game-board="true"] *):not([data-reading-priority="true"]) {
+  background-color: rgba(8, 14, 30, 0.86) !important;
+  background-image: none !important;
+  border-color: rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.68) !important;
+}
+
+html[data-design-mode="eco"] .liquid-glass-panel:not([data-game-board="true"] *):not([data-reading-priority="true"]),
+html[data-design-mode="eco"] .liquid-glass-header:not([data-game-board="true"] *) {
+  background-color: rgba(10, 17, 36, 0.92) !important;
+  background-image: none !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  box-shadow: 0 8px 20px -14px rgba(0, 0, 0, 0.65) !important;
+}
+
+html[data-design-mode="eco"] .liquid-glass-pill:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-btn:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-inset:not([data-game-board="true"] *) {
+  background-color: rgba(15, 23, 46, 0.82) !important;
+  border-color: rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 4px 12px -8px rgba(0, 0, 0, 0.55) !important;
+}
+
+html[data-design-mode="eco"] .liquid-glass-dropdown:not([data-game-board="true"] *),
+html[data-design-mode="eco"] .liquid-glass-modal:not([data-game-board="true"] *),
+html[data-design-mode="eco"] [data-liquid-glass="true"][data-reading-priority="true"]:not([data-game-board="true"] *) {
+  background-color: rgba(7, 11, 24, 0.96) !important;
+  background-image: none !important;
+  border-color: rgba(148, 163, 184, 0.28) !important;
+  box-shadow: 0 14px 30px -16px rgba(0, 0, 0, 0.78) !important;
+}
+
+html[data-theme="light"][data-design-mode="eco"] [data-liquid-glass="true"]:not([data-game-board="true"] *):not([data-reading-priority="true"]),
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass:not([data-game-board="true"] *):not([data-reading-priority="true"]),
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-panel:not([data-game-board="true"] *):not([data-reading-priority="true"]) {
+  background-color: rgba(246, 249, 255, 0.9) !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.14) !important;
+  box-shadow: 0 8px 20px -12px rgba(15, 23, 42, 0.14) !important;
+}
+
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-pill:not([data-game-board="true"] *),
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-btn:not([data-game-board="true"] *),
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-inset:not([data-game-board="true"] *),
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-header:not([data-game-board="true"] *) {
+  background-color: rgba(241, 246, 255, 0.92) !important;
+  border-color: rgba(15, 23, 42, 0.15) !important;
+  box-shadow: 0 4px 12px -8px rgba(15, 23, 42, 0.12) !important;
+}
+
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-dropdown:not([data-game-board="true"] *),
+html[data-theme="light"][data-design-mode="eco"] .liquid-glass-modal:not([data-game-board="true"] *),
+html[data-theme="light"][data-design-mode="eco"] [data-liquid-glass="true"][data-reading-priority="true"]:not([data-game-board="true"] *) {
+  background-color: rgba(255, 255, 255, 0.98) !important;
+  background-image: none !important;
+  border-color: rgba(15, 23, 42, 0.18) !important;
+  box-shadow: 0 12px 26px -14px rgba(15, 23, 42, 0.16) !important;
+}
+
+html[data-design-mode="eco"] .tornasol-glint,
+html[data-design-mode="eco"] .scroll-progress-bar,
+html[data-design-mode="eco"] .glance::after,
+html[data-design-mode="eco"] .liquid-glass-btn::after,
+html[data-design-mode="eco"] .liquid-glass-interactive::after,
+html[data-design-mode="eco"] button.liquid-glass-pill::after,
+html[data-design-mode="eco"] a.liquid-glass-pill::after {
+  display: none !important;
+}
+
+html[data-design-mode="eco"] .hero-neon-accent {
+  filter: none !important;
+}
+
+html[data-design-mode="eco"] .hero-neon-title,
+html[data-design-mode="eco"] .glow-text-cyan,
+html[data-design-mode="eco"] .glow-text-magenta {
+  text-shadow: none !important;
+}
+
+html[data-design-mode="eco"] .glow-box-cyan,
+html[data-design-mode="eco"] .glow-box-magenta {
+  box-shadow: none !important;
+}
+
+/* Optimización de tableros en Modo Ahorro manteniendo colores lindos y legibilidad */
+html[data-design-mode="eco"] [data-game-board="true"] .mix-blend-screen {
+  mix-blend-mode: normal !important;
+  opacity: 0.84 !important;
+}
+
+html[data-design-mode="eco"] [data-game-board="true"] svg [filter] {
+  filter: none !important;
+}
+
+html[data-design-mode="eco"] [data-game-board="true"] svg animate,
+html[data-design-mode="eco"] [data-game-board="true"] svg animateTransform {
+  animation-play-state: paused;
+}
+
+/* ============================================================================
+   SKELETON LOADERS & LOADING ANIMATIONS (GLASSCN COSMIC SHIMMER)
+   ============================================================================ */
+
+@keyframes skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes orbit-spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.skeleton-box {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.skeleton-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(186, 230, 253, 0.22) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+html[data-theme="light"] .skeleton-box {
+  background-color: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] .skeleton-box::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+}
+
+html[data-design-mode="eco"] .skeleton-box::after {
+  display: none;
+}
+
+.orbital-spinner-ring {
+  animation: orbit-spin 0.9s linear infinite;
+}
+
+.orbital-spinner-ring-reverse {
+  animation: orbit-spin 1.4s linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-box::after {
+    animation: none;
+    display: none;
+  }
+}
+
+/* ============================================================================
+   DESIGNING VIEW TRANSITIONS (Next.js App Router + Native View Transitions API)
+   Transiciones fluidas entre páginas, módulos, secciones, elecciones y editores.
+   ============================================================================ */
+
+@view-transition {
+  navigation: auto;
+}
+
+@keyframes route-smooth-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.route-smooth-enter {
+  animation: route-smooth-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-design-mode="eco"] .route-smooth-enter {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-smooth-enter {
+    animation: none !important;
+  }
+}
+
+@keyframes vt-fade-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.995);
+  }
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px) scale(0.996);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vt-slide-forward-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+@keyframes vt-slide-forward-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes vt-slide-back-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes vt-slide-back-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Transición por defecto sobre el snapshot root (sin crear Backdrop Root permanente en <main>) */
+::view-transition-old(root) {
+  animation: 180ms cubic-bezier(0.4, 0, 1, 1) both vt-fade-out;
+}
+
+::view-transition-new(root) {
+  animation: 230ms cubic-bezier(0.22, 1, 0.36, 1) both vt-fade-in;
+}
+
+/* Direccional: forward (entrar a módulo/juego) y back (regresar) */
+html[data-vt-type="forward"]::view-transition-old(root) {
+  animation: 190ms cubic-bezier(0.4, 0, 1, 1) both vt-slide-forward-out;
+}
+
+html[data-vt-type="forward"]::view-transition-new(root) {
+  animation: 230ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide-forward-in;
+}
+
+html[data-vt-type="back"]::view-transition-old(root) {
+  animation: 190ms cubic-bezier(0.4, 0, 1, 1) both vt-slide-back-out;
+}
+
+html[data-vt-type="back"]::view-transition-new(root) {
+  animation: 230ms cubic-bezier(0.22, 1, 0.36, 1) both vt-slide-back-in;
+}
+
+/* Cambios de elección (filtros, toggles, roles) y edición con crossfade rápido */
+html[data-vt-type="choice"]::view-transition-old(root),
+html[data-vt-type="edit"]::view-transition-old(root) {
+  animation: 130ms ease-out both vt-fade-out;
+}
+
+html[data-vt-type="choice"]::view-transition-new(root),
+html[data-vt-type="edit"]::view-transition-new(root) {
+  animation: 170ms cubic-bezier(0.22, 1, 0.36, 1) both vt-fade-in;
+}
+
+/* Micro-transiciones CSS suaves en controles interactivos */
+a,
+button,
+input,
+select,
+textarea {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Respeto estricto de prefers-reduced-motion y Modo Ahorro */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+html[data-design-mode="eco"]::view-transition-old(*),
+html[data-design-mode="eco"]::view-transition-new(*),
+html[data-design-mode="eco"]::view-transition-group(*) {
+  animation-duration: 0.01ms !important;
 }

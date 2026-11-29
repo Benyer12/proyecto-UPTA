@@ -68,6 +68,7 @@ export function OrbitalLevelSelector({
       className="mx-auto w-full max-w-[1140px] px-3 sm:px-5"
     >
       <LiquidGlass
+        ether
         blur={2}
         refraction={24}
         bezel={0.34}

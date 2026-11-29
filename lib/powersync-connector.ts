@@ -79,21 +79,33 @@ export class AppSyncConnector implements PowerSyncBackendConnector {
 
         if (op.op === 'PUT') {
           if (tabla === 'progreso_usuario' && dataToSync.usuario_id && dataToSync.nivel_id !== undefined) {
+            const clampStars = (val: unknown) => {
+              const n = Number(val);
+              if (!Number.isFinite(n) || n <= 0) return 0;
+              return Math.min(7, Math.floor(n));
+            };
+
             const { data: existente } = await supabase
               .from('progreso_usuario')
-              .select('id')
+              .select('id, estrellas, completado')
               .eq('usuario_id', dataToSync.usuario_id)
               .eq('nivel_id', dataToSync.nivel_id)
               .maybeSingle();
 
+            const safePayload = {
+              ...dataToSync,
+              estrellas: Math.max(clampStars(existente?.estrellas), clampStars(dataToSync.estrellas)),
+              completado: Boolean(dataToSync.completado || existente?.completado),
+            };
+
             if (existente?.id) {
               const { error } = await supabase
                 .from('progreso_usuario')
-                .update(dataToSync)
+                .update(safePayload)
                 .eq('id', existente.id);
               if (error) throw error;
             } else {
-              const { error } = await supabase.from('progreso_usuario').insert(dataToSync);
+              const { error } = await supabase.from('progreso_usuario').insert(safePayload);
               if (error) throw error;
             }
           } else {
