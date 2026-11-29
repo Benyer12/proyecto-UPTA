@@ -11,6 +11,7 @@ import { playStep } from '../../../lib/sound-engine';
 import PizarraHolografica from '../shared-game/PizarraHolografica';
 import BotonSalidaMinijuego from '../shared-game/BotonSalidaMinijuego';
 import { FuelBadge } from '../../../components/FuelBadge';
+import AsistenteVozBoton from '../../../components/AsistenteVozBoton';
 
 /* ════════════════════════ COMPONENTES LIQUID GLASS COMPARTIDOS ════════════════════════ */
 
@@ -370,14 +371,107 @@ function CuboCuantico3D({
   );
 }
 
+/** Balanza y Deslizador Cuántico (E-03: entrada por balanza y deslizar sincronizada con los cubos 3D). */
+function BalanzaDeslizadorCuantico({
+  opciones,
+  seleccionada,
+  estado,
+  onSeleccionar,
+}: {
+  opciones: string[];
+  seleccionada: number | null;
+  estado: 'idle' | 'correct' | 'incorrect';
+  onSeleccionar?: (idx: number) => void;
+}) {
+  if (!opciones || opciones.length === 0) return null;
+  const idxActual = seleccionada ?? 0;
+  const valorElegido = seleccionada !== null ? opciones[seleccionada] : '—';
+  const inclinacion =
+    estado === 'correct'
+      ? 0
+      : estado === 'incorrect'
+        ? -11
+        : seleccionada === null
+          ? -7
+          : (idxActual - (opciones.length - 1) / 2) * 3.5;
+
+  const colorHaz =
+    estado === 'correct' ? '#6EE7B7' : estado === 'incorrect' ? '#FB7185' : '#67E8F9';
+
+  return (
+    <div
+      className="relative z-20 mx-auto w-full max-w-xl rounded-2xl px-4 py-2.5 liquid-glass-pill flex flex-col sm:flex-row items-center gap-3"
+      style={{
+        background: 'linear-gradient(135deg, rgba(15, 23, 56, 0.72) 0%, rgba(30, 58, 138, 0.45) 100%)',
+        borderColor: `${colorHaz}55`,
+      }}
+    >
+      {/* Balanza visual SVG */}
+      <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
+        <svg width="78" height="36" viewBox="0 0 84 40" className="overflow-visible">
+          <line x1="42" y1="36" x2="42" y2="10" stroke="#93C5FD" strokeWidth="2.5" strokeLinecap="round" />
+          <rect x="28" y="34" width="28" height="4" rx="2" fill="#38BDF8" fillOpacity="0.65" />
+          <g
+            style={{
+              transformOrigin: '42px 12px',
+              transform: `rotate(${inclinacion}deg)`,
+              transition: 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+          >
+            <line x1="12" y1="12" x2="72" y2="12" stroke={colorHaz} strokeWidth="2.6" strokeLinecap="round" />
+            <circle cx="42" cy="12" r="3.5" fill="#FFFFFF" />
+            <path d="M12 12 L7 23 L17 23 Z" fill="none" stroke="#BAE6FD" strokeWidth="1.2" />
+            <line x1="6" y1="23" x2="18" y2="23" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" />
+            <path d="M72 12 L67 23 L77 23 Z" fill="none" stroke={colorHaz} strokeWidth="1.2" />
+            <line x1="66" y1="23" x2="78" y2="23" stroke={colorHaz} strokeWidth="2" strokeLinecap="round" />
+          </g>
+        </svg>
+        <div className="text-left leading-tight">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-200/80">
+            Balanza · Deslizar
+          </div>
+          <div className="text-xs font-black text-white tabular-nums">
+            {estado === 'correct'
+              ? `Equilibrada (${valorElegido})`
+              : estado === 'incorrect'
+                ? `Descalibrada (${valorElegido})`
+                : `Valor: ${valorElegido}`}
+          </div>
+        </div>
+      </div>
+
+      {/* Control deslizador sincronizado */}
+      <div className="flex-1 w-full flex items-center gap-2.5">
+        <input
+          type="range"
+          min={0}
+          max={Math.max(0, opciones.length - 1)}
+          step={1}
+          value={idxActual}
+          disabled={estado !== 'idle'}
+          aria-label="Deslizar para seleccionar opción en la balanza cuántica"
+          onChange={(e) => onSeleccionar?.(Number(e.target.value))}
+          className="w-full accent-cyan-400 cursor-pointer disabled:opacity-50"
+        />
+        <span className="text-[11px] font-mono font-bold text-cyan-200 whitespace-nowrap">
+          {seleccionada !== null ? `#${seleccionada + 1}` : 'Desliza'}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** Base del Reactor Cuántico luminosa con núcleo de plasma y 4 cápsulas de energía Liquid Glass. */
 function BaseReactorCuantico({
   ranuras,
   onSlotClick,
+  onDropNumber,
 }: {
   ranuras: (string | null)[];
   onSlotClick?: (idx: number) => void;
+  onDropNumber?: (num: number) => void;
 }) {
+  const [dragHover, setDragHover] = useState(false);
   const slots = [0, 1, 2, 3].map((i) => ranuras[i] ?? null);
 
   const posRanuras = [
@@ -388,7 +482,27 @@ function BaseReactorCuantico({
   ];
 
   return (
-    <div className="relative w-full max-w-[660px] h-40 sm:h-46 mx-auto select-none flex items-end justify-center">
+    <div
+      onDragOver={(e) => {
+        if (!onDropNumber) return;
+        e.preventDefault();
+        setDragHover(true);
+      }}
+      onDragLeave={() => setDragHover(false)}
+      onDrop={(e) => {
+        if (!onDropNumber) return;
+        e.preventDefault();
+        setDragHover(false);
+        const raw = e.dataTransfer.getData('text/plain');
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          onDropNumber(parsed);
+        }
+      }}
+      className={`relative w-full max-w-[660px] h-40 sm:h-46 mx-auto select-none flex items-end justify-center rounded-3xl transition-all ${
+        dragHover ? 'ring-2 ring-emerald-300/80 bg-emerald-400/10' : ''
+      }`}
+    >
       {/* Resplandor volumétrico ascendente del reactor */}
       <div
         className="pointer-events-none absolute inset-x-10 bottom-2 h-32 rounded-full blur-2xl opacity-85"
@@ -742,6 +856,26 @@ export function ModalReactorCuantico({
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               <FuelBadge compact />
+              <AsistenteVozBoton
+                tema="numerix"
+                autoReadKey={`${retoKey}-${estadoActual}`}
+                textoParaLeer={
+                  estadoActual !== 'idle'
+                    ? esSecuencia
+                      ? estadoSecuencia === 'correct'
+                        ? `Propulsión cuántica activada. Orden correcto de menor a mayor: ${[...secuencia].sort((a, b) => a - b).join(', ')}. Avanzas 2 casillas.`
+                        : `Secuencia descalibrada. El orden correcto de menor a mayor era: ${[...secuencia].sort((a, b) => a - b).join(', ')}.`
+                      : estadoPregunta === 'correct'
+                        ? `Cálculo exacto. ${pregunta?.explicacionBreve || ''}`
+                        : `Respuesta incorrecta. ${pregunta?.explicacionBreve || ''}`
+                    : esSecuencia
+                      ? `Secuencia de propulsión. Ordena de menor a mayor los siguientes números arrastrando o tocando los cubos: ${secuencia.join(', ')}.`
+                      : `Reto de cálculo cuántico. ${pregunta?.enunciado || ''}. Las opciones son: ${(pregunta?.opciones || []).map((o, i) => `Opción ${i + 1}: ${o}`).join('. ')}.${mostrarPista ? ` Pista: ${textoPista}` : ''}`
+                }
+                opcionesVoz={!esSecuencia ? pregunta?.opciones : undefined}
+                onSeleccionarPorVoz={!esSecuencia ? (idx) => onSeleccionarOpcion?.(idx) : undefined}
+                disabledVozInput={esSecuencia || estadoPregunta !== 'idle'}
+              />
               <BotonPizarraCalculo activa={mostrarPizarra} onClick={handleTogglePizarra} />
               <BotonPistaCuantica activa={mostrarPista} onClick={handleTogglePista} />
 
@@ -845,22 +979,35 @@ export function ModalReactorCuantico({
                 const yaElegido = seleccionSecuencia.includes(num);
                 const inclinaciones = [-6, -2, 2, 6];
                 return (
-                  <CuboCuantico3D
+                  <div
                     key={num}
-                    texto={String(num)}
-                    tono={tonosCubos[idx % 4]}
-                    seleccionado={yaElegido}
-                    estado={
-                      estadoSecuencia === 'correct'
-                        ? 'correcto'
-                        : estadoSecuencia === 'incorrect' && yaElegido
-                          ? 'error'
-                          : 'normal'
+                    draggable={estadoSecuencia === 'idle' && !yaElegido}
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/plain', String(num));
+                      e.dataTransfer.effectAllowed = 'move';
+                    }}
+                    title={
+                      estadoSecuencia === 'idle' && !yaElegido
+                        ? 'Haz clic o arrastra este cubo hacia el reactor'
+                        : undefined
                     }
-                    inclinacion={inclinaciones[idx % 4]}
-                    onClick={() => onToggleNumeroSecuencia?.(num)}
-                    disabled={estadoSecuencia !== 'idle'}
-                  />
+                  >
+                    <CuboCuantico3D
+                      texto={String(num)}
+                      tono={tonosCubos[idx % 4]}
+                      seleccionado={yaElegido}
+                      estado={
+                        estadoSecuencia === 'correct'
+                          ? 'correcto'
+                          : estadoSecuencia === 'incorrect' && yaElegido
+                            ? 'error'
+                            : 'normal'
+                      }
+                      inclinacion={inclinaciones[idx % 4]}
+                      onClick={() => onToggleNumeroSecuencia?.(num)}
+                      disabled={estadoSecuencia !== 'idle'}
+                    />
+                  </div>
                 );
               })}
 
@@ -892,6 +1039,16 @@ export function ModalReactorCuantico({
               })}
           </div>
 
+          {/* ── BALANZA Y DESLIZADOR CUÁNTICO (E-03) ── */}
+          {!esSecuencia && pregunta && (
+            <BalanzaDeslizadorCuantico
+              opciones={pregunta.opciones}
+              seleccionada={opcionSeleccionada}
+              estado={estadoPregunta}
+              onSeleccionar={onSeleccionarOpcion}
+            />
+          )}
+
           {/* ── BASE DEL REACTOR ORBITAL LUMINOSA ── */}
           <div className="relative z-10 -my-1">
             <BaseReactorCuantico
@@ -901,6 +1058,15 @@ export function ModalReactorCuantico({
                   onToggleNumeroSecuencia?.(seleccionSecuencia[slotIdx]);
                 }
               }}
+              onDropNumber={
+                esSecuencia && estadoSecuencia === 'idle'
+                  ? (num) => {
+                      if (!seleccionSecuencia.includes(num)) {
+                        onToggleNumeroSecuencia?.(num);
+                      }
+                    }
+                  : undefined
+              }
             />
           </div>
 
@@ -1308,6 +1474,20 @@ export function ModalAlertaImpacto({
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               <FuelBadge compact />
+              <AsistenteVozBoton
+                tema="numerix"
+                autoReadKey={`${alertaKey}-${estado}`}
+                textoParaLeer={
+                  estado !== 'idle'
+                    ? estado === 'correct'
+                      ? `Asteroide neutralizado. ${condicion.explicacion}`
+                      : `Impacto recibido. ${condicion.explicacion}`
+                    : `Alerta de impacto. Dispara al asteroide con número ${condicion.etiqueta}. Las opciones son: ${asteroides.map((n, i) => `Opción ${i + 1}: ${n}`).join('. ')}.`
+                }
+                opcionesVoz={asteroides.map(String)}
+                onSeleccionarPorVoz={(idx) => onDisparar(idx)}
+                disabledVozInput={estado !== 'idle'}
+              />
               <BotonPizarraCalculo activa={mostrarPizarra} onClick={handleTogglePizarra} />
               <span
                 className="liquid-glass-pill px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-widest text-white"
@@ -1591,6 +1771,20 @@ export function ModalGuardianArmilar({
 
             <div className="flex flex-wrap items-center justify-end gap-2">
               <FuelBadge compact />
+              <AsistenteVozBoton
+                tema="numerix"
+                autoReadKey={`${bossKey}-${estado}`}
+                textoParaLeer={
+                  estado !== 'idle'
+                    ? estado === 'correct'
+                      ? `Anillo alineado. ${reto.explicacion}`
+                      : `Anillo descalibrado. ${reto.explicacion}`
+                    : `Guardián del nivel, fase ${faseActual} de 3. ${reto.enunciado}. Las opciones son: ${reto.opciones.map((o, i) => `Opción ${i + 1}: ${o}`).join('. ')}.${mostrarPista ? ` Pista: ${reto.pista}` : ''}`
+                }
+                opcionesVoz={reto.opciones}
+                onSeleccionarPorVoz={(idx) => onElegirOpcion(idx)}
+                disabledVozInput={estado !== 'idle'}
+              />
               <BotonPizarraCalculo activa={mostrarPizarra} onClick={handleTogglePizarra} />
               <BotonPistaCuantica activa={mostrarPista} onClick={handleTogglePista} />
               {estrellas > 0 && (

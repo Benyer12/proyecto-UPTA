@@ -8,6 +8,7 @@ import { HINT_SHORTCUT_LABELS } from '../../../lib/config/modal-safety-config';
 import { useAuthStore } from '../../../lib/auth-store';
 import { useFuelStore } from '../../../lib/fuel-store';
 import { FuelBadge } from '../../../components/FuelBadge';
+import AsistenteVozBoton from '../../../components/AsistenteVozBoton';
 import BotonSalidaMinijuego from '../shared-game/BotonSalidaMinijuego';
 import {
   barajar,
@@ -518,6 +519,20 @@ export default function AltarDecodificacion({
     setRanurasPuente(copia);
   };
 
+  const handleSoltarEnRanuraPuente = (fichaId: string, destinoIdx: number) => {
+    if (resueltoExito !== null) return;
+    const ficha = fichasInicialesPuente.find((f) => f.id === fichaId);
+    if (!ficha) return;
+    setMensajeApoyo(null);
+    const copia = [...ranurasPuente];
+    const prevIdx = copia.findIndex((r) => r?.id === fichaId);
+    if (prevIdx !== -1) {
+      copia[prevIdx] = copia[destinoIdx];
+    }
+    copia[destinoIdx] = ficha;
+    setRanurasPuente(copia);
+  };
+
   const handleTogglePalabraTormenta = (palabra: string) => {
     if (resueltoExito !== null) return;
     setMensajeApoyo(null);
@@ -746,6 +761,68 @@ export default function AltarDecodificacion({
     modal.tipo === 'tormenta'
       ? Math.max(0, Math.ceil((segundosRestantes / modal.reto.segundos) * 4))
       : 4;
+
+  const textoVozAltar = useMemo(() => {
+    if (explicacionActiva) {
+      return `${resueltoExito ? 'Respuesta correcta.' : 'Revisa la explicación.'} ${explicacionActiva}`;
+    }
+    const pistaExtra = mostrarPista ? ` Pista: ${pistaTexto}` : '';
+    if (modal.tipo === 'intruso') {
+      if (!intrusoDetectado) {
+        return `Caza del intruso. Toca la palabra que tiene un error en la oración: ${modal.reto.palabras.join(' ')}.${pistaExtra}`;
+      }
+      return `Elige la tablilla correcta para reparar la oración. Las opciones son: ${opcionesIntruso.map((o, i) => `Opción ${i + 1}: ${o}`).join('. ')}.${pistaExtra}`;
+    }
+    if (modal.tipo === 'puente') {
+      return `Constructor de puentes sintácticos. Ordena las palabras arrastrándolas o tocándolas: ${fichasInicialesPuente.map((f) => f.texto).join(', ')}.${pistaExtra}`;
+    }
+    if (modal.tipo === 'tormenta') {
+      return `Tormenta de meteoritos acústicos. ${modal.reto.consigna}. Las palabras son: ${fichasTormenta.join(', ')}.${pistaExtra}`;
+    }
+    const fase = modal.reto.fases[faseBoss];
+    return `Guardián del Vórtice Gramatical, sello ${faseBoss + 1} de 3. ${fase.enunciado}. Relato: ${modal.reto.relato}. Las opciones son: ${opcionesFaseBoss.map((o, i) => `Opción ${i + 1}: ${o}`).join('. ')}.`;
+  }, [
+    explicacionActiva,
+    resueltoExito,
+    mostrarPista,
+    pistaTexto,
+    modal,
+    intrusoDetectado,
+    opcionesIntruso,
+    fichasInicialesPuente,
+    fichasTormenta,
+    faseBoss,
+    opcionesFaseBoss,
+  ]);
+
+  const opcionesVozAltar = useMemo(() => {
+    if (resueltoExito !== null) return undefined;
+    if (modal.tipo === 'intruso') {
+      return intrusoDetectado ? opcionesIntruso : modal.reto.palabras;
+    }
+    if (modal.tipo === 'boss') {
+      return opcionesFaseBoss;
+    }
+    return undefined;
+  }, [modal, resueltoExito, intrusoDetectado, opcionesIntruso, opcionesFaseBoss]);
+
+  const handleSeleccionVozAltar = useCallback(
+    (idx: number) => {
+      if (resueltoExito !== null) return;
+      if (modal.tipo === 'intruso') {
+        if (!intrusoDetectado) {
+          handleTocarPalabraOracion(idx);
+        } else if (opcionesIntruso[idx]) {
+          setReemplazoElegido(opcionesIntruso[idx]);
+          setMensajeApoyo(null);
+        }
+      } else if (modal.tipo === 'boss' && opcionesFaseBoss[idx]) {
+        setOpcionBossActual(opcionesFaseBoss[idx]);
+        setMensajeApoyo(null);
+      }
+    },
+    [resueltoExito, modal.tipo, intrusoDetectado, opcionesIntruso, opcionesFaseBoss, handleTocarPalabraOracion],
+  );
 
   const textoBotonPrincipal = useMemo(() => {
     if (resueltoExito === null) return 'COMPROBAR';
@@ -981,6 +1058,14 @@ export default function AltarDecodificacion({
 
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <FuelBadge compact />
+                <AsistenteVozBoton
+                  tema="letralia"
+                  autoReadKey={`${modal.tipo}-${faseBoss}-${intrusoDetectado ? '1' : '0'}-${explicacionActiva ? 'exp' : 'ask'}`}
+                  textoParaLeer={textoVozAltar}
+                  opcionesVoz={opcionesVozAltar}
+                  onSeleccionarPorVoz={handleSeleccionVozAltar}
+                  disabledVozInput={resueltoExito !== null}
+                />
                 <button
                   type="button"
                   onClick={() => setMostrarPista((v) => !v)}
@@ -1169,13 +1254,26 @@ export default function AltarDecodificacion({
                   {fichasInicialesPuente.map((ficha, i) => {
                     const usada = ranurasPuente.some((r) => r?.id === ficha.id);
                     return (
-                      <TablillaPergamino
+                      <div
                         key={ficha.id}
-                        texto={ficha.texto}
-                        inclinacion={ROTACIONES_TABLILLA[i % ROTACIONES_TABLILLA.length]}
-                        usadaEnPuente={usada}
-                        onClick={() => handleColocarFichaPuente(ficha)}
-                      />
+                        draggable={resueltoExito === null}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/plain', ficha.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        title={
+                          resueltoExito === null
+                            ? 'Toca o arrastra esta tablilla a una ranura del puente'
+                            : undefined
+                        }
+                      >
+                        <TablillaPergamino
+                          texto={ficha.texto}
+                          inclinacion={ROTACIONES_TABLILLA[i % ROTACIONES_TABLILLA.length]}
+                          usadaEnPuente={usada}
+                          onClick={() => handleColocarFichaPuente(ficha)}
+                        />
+                      </div>
                     );
                   })}
                 </div>
@@ -1287,15 +1385,28 @@ export default function AltarDecodificacion({
 
                   {modal.tipo === 'puente' &&
                     ranurasPuente.map((slot, idx) => (
-                      <RanuraAltar
+                      <div
                         key={idx}
-                        indice={idx}
-                        total={ranurasPuente.length}
-                        contenido={slot?.texto ?? null}
-                        estado={resueltoExito ? 'correcta' : 'normal'}
-                        etiquetaVacia={`${idx + 1}`}
-                        onClick={() => slot && handleQuitarDeRanuraPuente(idx)}
-                      />
+                        onDragOver={(e) => {
+                          if (resueltoExito !== null) return;
+                          e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          if (resueltoExito !== null) return;
+                          e.preventDefault();
+                          const fichaId = e.dataTransfer.getData('text/plain');
+                          if (fichaId) handleSoltarEnRanuraPuente(fichaId, idx);
+                        }}
+                      >
+                        <RanuraAltar
+                          indice={idx}
+                          total={ranurasPuente.length}
+                          contenido={slot?.texto ?? null}
+                          estado={resueltoExito ? 'correcta' : 'normal'}
+                          etiquetaVacia={`${idx + 1}`}
+                          onClick={() => slot && handleQuitarDeRanuraPuente(idx)}
+                        />
+                      </div>
                     ))}
 
                   {modal.tipo === 'tormenta' &&

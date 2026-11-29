@@ -7,6 +7,7 @@ import { useAuthStore } from '../../lib/auth-store';
 import { useFuelStore } from '../../lib/fuel-store';
 import { useSettingsStore } from '../../lib/settings-store';
 import { FuelBadge } from '../../components/FuelBadge';
+import AsistenteVozBoton from '../../components/AsistenteVozBoton';
 import {
   guardarProgresoHibrido,
   hayConexionInternet,
@@ -46,6 +47,7 @@ interface PreguntaCiencias {
   opciones: string[];
   correcta: number;
   pista: string;
+  explicacion?: string;
 }
 
 const TOTAL_NATURAE = 20;
@@ -572,6 +574,7 @@ export default function TableroNaturae({
                 opciones: p.opciones,
                 correcta: Number(p.indiceRespuestaCorrecta) || 0,
                 pista: p.pista || 'Analiza el fenómeno natural con calma.',
+                explicacion: p.explicacionBreve || undefined,
               });
             }
           });
@@ -702,7 +705,30 @@ export default function TableroNaturae({
   }, [pos, diceResult, onPositionChange, abrirReto]);
 
   const handleConfirmarPregunta = useCallback(() => {
-    if (!preguntaActiva || opcionElegida === null || estadoPregunta !== 'esperando') return;
+    if (!preguntaActiva) return;
+
+    // Segundo clic ("Continuar") tras validar y mostrar explicación (S-01)
+    if (estadoPregunta !== 'esperando') {
+      const fueCorrecta = estadoPregunta === 'correcta';
+      setPreguntaActiva(null);
+      setOpcionElegida(null);
+      setEstadoPregunta('esperando');
+      if (esJefeFinal && fueCorrecta) {
+        playStarWin();
+        setVictoria(true);
+        guardarProgreso(aciertos, totalPreguntas);
+      } else if (esJefeFinal && !fueCorrecta) {
+        setAviso('Casi lo logras (-1 combustible). Lanza el dado o inténtalo de nuevo en la cúpula.');
+      } else if (!esJefeFinal && !fueCorrecta && pos > 0) {
+        const destinoRetroceso = Math.max(0, pos - 3);
+        setPos(destinoRetroceso);
+        onPositionChange?.(destinoRetroceso);
+        setAviso('Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.');
+      }
+      return;
+    }
+
+    if (opcionElegida === null) return;
     if (
       !useFuelStore
         .getState()
@@ -766,6 +792,7 @@ export default function TableroNaturae({
                 opciones: data.nuevaPregunta.opciones,
                 correcta: Number(data.nuevaPregunta.indiceRespuestaCorrecta) || 0,
                 pista: data.nuevaPregunta.pista || 'Analiza las pistas científicas.',
+                explicacion: data.nuevaPregunta.explicacionBreve || undefined,
               });
             }
           }
@@ -774,25 +801,6 @@ export default function TableroNaturae({
     }
 
     setRetoPendiente(null);
-    if (closeQuestionTimeoutRef.current) {
-      clearTimeout(closeQuestionTimeoutRef.current);
-    }
-    closeQuestionTimeoutRef.current = setTimeout(() => {
-      closeQuestionTimeoutRef.current = null;
-      setPreguntaActiva(null);
-      if (esJefeFinal && ok) {
-        playStarWin();
-        setVictoria(true);
-        guardarProgreso(nextAciertos, nextTotal);
-      } else if (esJefeFinal && !ok) {
-        setAviso('Casi lo logras (-1 combustible). Lanza el dado o inténtalo de nuevo en la cúpula.');
-      } else if (!esJefeFinal && !ok && pos > 0) {
-        const destinoRetroceso = Math.max(0, pos - 3);
-        setPos(destinoRetroceso);
-        onPositionChange?.(destinoRetroceso);
-        setAviso('Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.');
-      }
-    }, 950);
   }, [preguntaActiva, opcionElegida, estadoPregunta, totalPreguntas, aciertos, esJefeFinal, pos, onPositionChange, guardarProgreso, rachaIA, user?.id, user?.name, nivelIA]);
 
   const isEco = useSettingsStore((s) => s.designMode === 'eco');
@@ -1085,6 +1093,21 @@ export default function TableroNaturae({
                 </span>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <FuelBadge compact />
+                  <AsistenteVozBoton
+                    tema="naturae"
+                    autoReadKey={`${preguntaActiva.pregunta}-${estadoPregunta}`}
+                    textoParaLeer={
+                      estadoPregunta !== 'esperando'
+                        ? `${estadoPregunta === 'correcta' ? 'Respuesta correcta.' : 'Respuesta incorrecta.'} ${
+                            preguntaActiva.explicacion ||
+                            `La respuesta correcta es ${preguntaActiva.opciones[preguntaActiva.correcta]}. ${preguntaActiva.pista}`
+                          }`
+                        : `${esJefeFinal ? 'Reto final del Árbol de la Vida.' : `Desafío de ciencias, ${preguntaActiva.tema}.`} ${preguntaActiva.pregunta}. Las opciones son: ${preguntaActiva.opciones.map((o, i) => `Opción ${i + 1}: ${o}`).join('. ')}.${mostrarPista ? ` Pista: ${preguntaActiva.pista}` : ''}`
+                    }
+                    opcionesVoz={preguntaActiva.opciones}
+                    onSeleccionarPorVoz={(idx) => setOpcionElegida(idx)}
+                    disabledVozInput={estadoPregunta !== 'esperando'}
+                  />
                   <button
                     type="button"
                     onClick={() =>
@@ -1162,13 +1185,56 @@ export default function TableroNaturae({
                   );
                 })}
               </div>
+              {/* Deslizador rápido de respuesta (E-03 deslizar) */}
+              {estadoPregunta === 'esperando' && preguntaActiva.opciones.length > 1 && (
+                <div className="rounded-xl bg-emerald-950/60 border border-emerald-400/25 px-3.5 py-2 flex items-center gap-3">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200/85 whitespace-nowrap">
+                    Deslizar opción
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={preguntaActiva.opciones.length - 1}
+                    step={1}
+                    value={opcionElegida ?? 0}
+                    aria-label="Deslizar para seleccionar opción de respuesta"
+                    onChange={(e) => setOpcionElegida(Number(e.target.value))}
+                    className="w-full accent-emerald-400 cursor-pointer"
+                  />
+                  <span className="text-xs font-mono font-black text-emerald-300 tabular-nums">
+                    {opcionElegida !== null ? `#${opcionElegida + 1}` : '—'}
+                  </span>
+                </div>
+              )}
+
+              {/* Validación instantánea y explicación educativa (S-01) */}
+              {estadoPregunta !== 'esperando' && (
+                <div
+                  className={`rounded-2xl px-4 py-3 border text-xs sm:text-sm font-semibold leading-relaxed ${
+                    estadoPregunta === 'correcta'
+                      ? 'bg-emerald-500/20 border-emerald-300/60 text-emerald-50'
+                      : 'bg-rose-500/20 border-rose-300/60 text-rose-50'
+                  }`}
+                >
+                  <div className="font-black mb-1">
+                    {estadoPregunta === 'correcta'
+                      ? '✨ ¡Respuesta correcta!'
+                      : '⚠️ Respuesta incorrecta (-1 combustible)'}
+                  </div>
+                  <p>
+                    {preguntaActiva.explicacion ||
+                      `La respuesta correcta es «${preguntaActiva.opciones[preguntaActiva.correcta]}». ${preguntaActiva.pista}`}
+                  </p>
+                </div>
+              )}
+
               <button
                 type="button"
-                disabled={opcionElegida === null || estadoPregunta !== 'esperando'}
+                disabled={estadoPregunta === 'esperando' && opcionElegida === null}
                 onClick={handleConfirmarPregunta}
                 className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm uppercase tracking-wider disabled:opacity-45 cursor-pointer"
               >
-                Confirmar respuesta
+                {estadoPregunta === 'esperando' ? 'Confirmar respuesta' : 'Continuar ✦'}
               </button>
             </div>
           </motion.div>
