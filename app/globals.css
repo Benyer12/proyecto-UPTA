@@ -1088,10 +1088,72 @@ li {
    ============================================================================ */
 
 html[data-easy-reading="true"] {
-  --easy-reading-line-height: 1.75;
-  --easy-reading-letter-spacing: 0.03em;
-  --easy-reading-word-spacing: 0.12em;
-  --easy-reading-max-measure: 65ch;
+  --easy-reading-line-height: 1.7;
+  --easy-reading-letter-spacing: 0.025em;
+  --easy-reading-word-spacing: 0.1em;
+  --easy-reading-max-measure: 68ch;
+
+  /* Escalado proporcional de toda la tipografía Tailwind v4 sin perder jerarquía ni dañar el formato */
+  --text-xs: 0.875rem;
+  --text-sm: 1.025rem;
+  --text-base: 1.1875rem;
+  --text-lg: 1.3125rem;
+  --text-xl: 1.45rem;
+  --text-2xl: 1.725rem;
+  --text-3xl: 2.125rem;
+  --text-4xl: 2.55rem;
+  --text-5xl: 3.35rem;
+  --text-6xl: 4.1rem;
+  --text-7xl: 4.85rem;
+}
+
+/* Header superior: aumento cómodo sin romper la fila única de navegación */
+html[data-easy-reading="true"] header {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+}
+
+/* HUD lateral del tablero espacial: escala suave para no desbordar el dado 3D ni las cápsulas */
+html[data-easy-reading="true"] [data-game-board="true"] aside {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.1875rem;
+  --text-2xl: 1.55rem;
+  --text-3xl: 1.9rem;
+}
+
+/* Modales de preguntas dentro del tablero: escala completa de Lectura Fácil */
+html[data-easy-reading="true"] [data-game-board="true"] [role="dialog"] {
+  --text-xs: 0.875rem;
+  --text-sm: 1.05rem;
+  --text-base: 1.2rem;
+  --text-lg: 1.35rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.75rem;
+}
+
+/* Botones compactos protegidos (ej. atajos P / Esc) */
+html[data-easy-reading="true"] [data-keep-compact="true"] {
+  --text-xs: 0.78rem;
+  --text-sm: 0.88rem;
+}
+
+/* Etiquetas y títulos con tamaños en px fijos para que también se agranden sin perder proporción */
+html[data-easy-reading="true"] .text-\[9\.5px\]:not([data-game-board="true"] aside *):not([data-keep-compact="true"] *),
+html[data-easy-reading="true"] .text-\[10px\]:not([data-game-board="true"] aside *):not([data-keep-compact="true"] *) {
+  font-size: 0.78rem;
+}
+
+html[data-easy-reading="true"] .text-\[10\.5px\]:not([data-game-board="true"] aside *):not([data-keep-compact="true"] *),
+html[data-easy-reading="true"] .text-\[11px\]:not([data-game-board="true"] aside *):not([data-keep-compact="true"] *),
+html[data-easy-reading="true"] .text-\[11\.5px\]:not([data-game-board="true"] aside *):not([data-keep-compact="true"] *) {
+  font-size: 0.84rem;
+}
+
+html[data-easy-reading="true"] .sm\:text-\[32px\]:not([data-game-board="true"] aside *) {
+  font-size: 2.3rem;
 }
 
 /* Mejora de espaciado y legibilidad en textos de páginas (fuera del tablero) y modales de reto */
@@ -1101,8 +1163,6 @@ html[data-easy-reading="true"] main blockquote:not([data-game-board="true"] *),
 html[data-easy-reading="true"] main dd:not([data-game-board="true"] *),
 html[data-easy-reading="true"] main label:not([data-game-board="true"] *),
 html[data-easy-reading="true"] [role="dialog"] p:not([data-keep-compact="true"] *),
-html[data-easy-reading="true"] [role="dialog"] h2:not([data-keep-compact="true"] *),
-html[data-easy-reading="true"] [role="dialog"] h3:not([data-keep-compact="true"] *),
 html[data-easy-reading="true"] [role="dialog"] label,
 html[data-easy-reading="true"] [data-easy-reading-text="true"] {
   line-height: var(--easy-reading-line-height);
@@ -1110,32 +1170,14 @@ html[data-easy-reading="true"] [data-easy-reading-text="true"] {
   word-spacing: var(--easy-reading-word-spacing);
 }
 
-/* Escalado más amplio de texto para lectura cómoda sin tocar el HUD del tablero ni el dado */
-html[data-easy-reading="true"] main p:not([data-game-board="true"] *):not([data-keep-compact="true"] *),
-html[data-easy-reading="true"] main li:not([data-game-board="true"] *),
-html[data-easy-reading="true"] main dd:not([data-game-board="true"] *),
-html[data-easy-reading="true"] main blockquote:not([data-game-board="true"] *),
-html[data-easy-reading="true"] main label:not([data-game-board="true"] *),
-html[data-easy-reading="true"] [data-game-board="true"] [role="dialog"] p:not([data-keep-compact="true"] *),
-html[data-easy-reading="true"] [role="dialog"] p:not([data-keep-compact="true"] *),
-html[data-easy-reading="true"] [role="dialog"] label,
-html[data-easy-reading="true"] [data-easy-reading-text="true"] {
-  font-size: clamp(1.125rem, 1.08rem + 0.35vw, 1.3125rem);
-}
-
+/* Títulos: mayor claridad y espaciado sin encoger nunca su tamaño original */
+html[data-easy-reading="true"] main h1:not([data-game-board="true"] *),
 html[data-easy-reading="true"] main h2:not([data-game-board="true"] *),
 html[data-easy-reading="true"] main h3:not([data-game-board="true"] *),
-html[data-easy-reading="true"] [data-game-board="true"] [role="dialog"] h2:not([data-keep-compact="true"] *),
-html[data-easy-reading="true"] [data-game-board="true"] [role="dialog"] h3:not([data-keep-compact="true"] *),
+html[data-easy-reading="true"] [role="dialog"] h2:not([data-keep-compact="true"] *),
 html[data-easy-reading="true"] [role="dialog"] h3:not([data-keep-compact="true"] *) {
-  font-size: clamp(1.25rem, 1.18rem + 0.45vw, 1.625rem);
-  line-height: 1.5;
-}
-
-html[data-easy-reading="true"] [data-game-board="true"] [role="dialog"] button:not([data-keep-compact="true"]),
-html[data-easy-reading="true"] main a:not([data-game-board="true"] *):not([data-keep-compact="true"]),
-html[data-easy-reading="true"] main button:not([data-game-board="true"] *):not([data-keep-compact="true"]) {
-  font-size: clamp(1.03rem, 1rem + 0.2vw, 1.1875rem);
+  line-height: 1.25;
+  letter-spacing: 0.02em;
 }
 
 html[data-easy-reading="true"] main article p:not([data-game-board="true"] *),
@@ -1189,19 +1231,21 @@ html[data-easy-reading="true"] a.liquid-glass-pill::after {
   opacity: 0.15;
 }
 
-/* Escalado controlado en el Selector Orbital de Misiones para evitar desbordes de tarjetas */
+/* Escalado controlado en el Selector Orbital de Misiones para agrandar sin desbordar las tarjetas */
+html[data-easy-reading="true"] [data-orbital-selector="true"] {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.2rem;
+  --text-xl: 1.35rem;
+}
+
 html[data-easy-reading="true"] [data-orbital-selector="true"] h3 {
-  font-size: 1.0625rem !important;
-  line-height: 1.35 !important;
+  line-height: 1.3;
 }
 
 html[data-easy-reading="true"] [data-orbital-selector="true"] p {
-  font-size: 0.875rem !important;
-  line-height: 1.45 !important;
-}
-
-html[data-easy-reading="true"] [data-orbital-selector="true"] button {
-  font-size: 0.75rem !important;
+  line-height: 1.45;
 }
 
 html[data-easy-reading="true"] .animate-pulse,
