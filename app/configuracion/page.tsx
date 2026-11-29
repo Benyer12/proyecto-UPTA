@@ -189,7 +189,7 @@ export default function ConfiguracionPage() {
         setGlobalFeedback(
           mode === 'eco'
             ? 'Modo Ahorro activado de forma general para todos los usuarios.'
-            : 'Modo Style activado de forma general para todos los usuarios.',
+            : 'Modo Ultra activado de forma general para todos los usuarios.',
         );
       } else {
         setGlobalFeedback(res.error || 'No se pudo actualizar el modo visual.');
@@ -216,7 +216,7 @@ export default function ConfiguracionPage() {
 
     if (!enableLocalDb) {
       await desactivarRecursosLocalesModoNube();
-      setGlobalFeedback('Modo CLOUD activo para todos: la información se guarda directamente en la nube.');
+      setGlobalFeedback('Modo NUBE activo para todos: la información se guarda directamente en la nube.');
     } else {
       setGlobalFeedback('Modo PLUS activo para todos: funciona con y sin internet y guarda copias en este equipo.');
     }
@@ -297,8 +297,8 @@ export default function ConfiguracionPage() {
     },
     {
       id: 'rendimiento',
-      label: 'Style / Ahorro',
-      badge: designMode === 'eco' ? 'Ahorro' : 'Style',
+      label: 'Ultra / Ahorro',
+      badge: designMode === 'eco' ? 'Ahorro' : 'Ultra',
       icon: designMode === 'eco' ? <LeafIcon /> : <StyleCurveIcon />,
     },
     ...(isAdmin
@@ -306,7 +306,7 @@ export default function ConfiguracionPage() {
           {
             id: 'almacenamiento' as ConfigSectionId,
             label: 'Nube / PLUS',
-            badge: localDbEnabled ? 'PLUS' : 'Cloud',
+            badge: localDbEnabled ? 'PLUS' : 'NUBE',
             icon: <CloudDbGlyph />,
           },
         ]
@@ -603,14 +603,14 @@ export default function ConfiguracionPage() {
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-                        Modo Style o Modo Ahorro
+                        Modo Ultra o Modo Ahorro
                       </h2>
                       <span className="font-mono text-[10px] uppercase px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/75">
                         General para todos
                       </span>
                     </div>
                     <p className="text-sm text-white/75 leading-relaxed max-w-2xl">
-                      <strong>Style</strong> activa cristal líquido completo y partículas. <strong>Ahorro</strong> conserva el fondo y los colores, reduciendo efectos pesados para PCs lentas. El Administrador define este modo para estudiantes y tutores.
+                      <strong>Ultra</strong> activa cristal líquido completo y partículas. <strong>Ahorro</strong> conserva el fondo y los colores, reduciendo efectos pesados para PCs lentas. El Administrador define este modo para estudiantes y tutores.
                     </p>
                   </div>
 
@@ -639,7 +639,7 @@ export default function ConfiguracionPage() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-2 text-base font-extrabold text-white">
                             <StyleCurveIcon className="w-5 h-5" />
-                            <span>Style</span>
+                            <span>Ultra</span>
                           </span>
                           <span className="font-mono text-[10px] uppercase px-2.5 py-0.5 rounded-full bg-black/40 text-white border border-white/25">
                             {designMode === 'original' ? 'Activo' : 'Inactivo'}
@@ -659,7 +659,7 @@ export default function ConfiguracionPage() {
                                 : 'bg-black/40 text-white border-white/25 hover:bg-black/55'
                             }`}
                           >
-                            Style
+                            Ultra
                           </button>
                         )}
                       </div>
@@ -704,7 +704,7 @@ export default function ConfiguracionPage() {
 
                   {!isAdmin && (
                     <p className="text-xs text-white/65">
-                      Ajuste administrado globalmente: actualmente está activo el <strong>{designMode === 'eco' ? 'Modo Ahorro' : 'Modo Style'}</strong> para toda la plataforma.
+                      Ajuste administrado globalmente: actualmente está activo el <strong>{designMode === 'eco' ? 'Modo Ahorro' : 'Modo Ultra'}</strong> para toda la plataforma.
                     </p>
                   )}
                 </div>
@@ -715,14 +715,14 @@ export default function ConfiguracionPage() {
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-xl sm:text-2xl font-extrabold text-white">
-                        Modo CLOUD o Modo PLUS
+                        Modo NUBE o Modo PLUS
                       </h2>
                       <span className="font-mono text-[10px] uppercase px-2.5 py-0.5 rounded-full bg-white/10 border border-white/15 text-white/75">
                         Exclusivo Admin
                       </span>
                     </div>
                     <p className="text-sm text-white/75 leading-relaxed max-w-2xl">
-                      <strong>Modo CLOUD</strong> guarda toda la información únicamente en la nube con internet. <strong>Modo PLUS</strong> permite usar la plataforma sin internet y sincronizar tus cambios automáticamente al reconectarte.
+                      <strong>Modo NUBE</strong> guarda toda la información únicamente en la nube con internet. <strong>Modo PLUS</strong> permite usar la plataforma sin internet y sincronizar tus cambios automáticamente al reconectarte.
                     </p>
                   </div>
 
@@ -739,7 +739,7 @@ export default function ConfiguracionPage() {
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-sm font-extrabold">Modo CLOUD (Solo Nube)</span>
+                          <span className="text-sm font-extrabold">Modo NUBE (Solo Nube)</span>
                           <span className="font-mono text-[10px] uppercase">
                             {!localDbEnabled ? 'Activo' : 'Elegir'}
                           </span>
