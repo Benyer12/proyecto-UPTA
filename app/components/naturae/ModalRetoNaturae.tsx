@@ -5,11 +5,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { PreguntaCienciasNaturae } from '../../../lib/preguntas-naturae';
 import { setNaturaeAmbientDucking } from '../../../lib/ambient-audio';
 import { useSoundStore } from '../../../lib/sound-store';
+import { useSettingsStore } from '../../../lib/settings-store';
 import { playSoundEnabledChime, playStep } from '../../../lib/sound-engine';
 import { HINT_SHORTCUT_LABELS } from '../../../lib/config/modal-safety-config';
 import { useModalEscape } from '../../../lib/hooks/useModalEscape';
 import { useHintShortcut } from '../../../lib/hooks/useHintShortcut';
 import BotonSalidaMinijuego from '../shared-game/BotonSalidaMinijuego';
+import { ArbustoFondoNaturae, HojasPrimerPlanoNaturae } from './MarcoArbustoNaturae';
 
 interface ModalRetoNaturaeProps {
   pregunta: PreguntaCienciasNaturae;
@@ -171,6 +173,7 @@ export default function ModalRetoNaturae({
 }: ModalRetoNaturaeProps) {
   const muted = useSoundStore((s) => s.muted);
   const setMuted = useSoundStore((s) => s.setMuted);
+  const isEco = useSettingsStore((s) => s.designMode === 'eco');
 
   const esRetoAudio = pregunta.tipo === 'audio_animal' && Boolean(pregunta.audioSrc);
   const esAragua = pregunta.categoriaFauna === 'aragua';
@@ -320,34 +323,42 @@ export default function ModalRetoNaturae({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[120] bg-[#010C09]/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className={`fixed inset-0 z-[120] bg-[#010C09]/80 ${isEco ? '' : 'backdrop-blur-md'} flex items-center justify-center px-4 py-10 sm:px-10 sm:py-12 overflow-y-auto overflow-x-hidden`}
     >
+      {/* Envoltorio con arbusto orgánico alrededor del HUD */}
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 10 }}
         transition={{ type: 'spring', stiffness: 300, damping: 26 }}
-        className="relative w-full max-w-2xl rounded-[30px] p-5 sm:p-7 text-white my-auto overflow-hidden liquid-glass"
-        style={{
-          background:
-            'radial-gradient(circle at 18% 0%, rgba(16, 185, 129, 0.24) 0%, rgba(2, 40, 31, 0.92) 44%, rgba(1, 22, 17, 0.97) 100%)',
-          borderTopWidth: '1.5px',
-          borderRightWidth: '1.5px',
-          borderLeftWidth: '1.5px',
-          borderBottomWidth: '4px',
-          borderStyle: 'solid',
-          borderTopColor: 'rgba(167, 243, 208, 0.55)',
-          borderRightColor: 'rgba(110, 231, 183, 0.35)',
-          borderLeftColor: 'rgba(110, 231, 183, 0.35)',
-          borderBottomColor: 'rgba(5, 150, 105, 0.72)',
-          boxShadow:
-            '0 28px 75px -18px rgba(0, 0, 0, 0.85), 0 0 42px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
-        }}
+        className="relative w-full max-w-2xl my-auto"
       >
+        <ArbustoFondoNaturae isEco={isEco} />
+        <HojasPrimerPlanoNaturae isEco={isEco} />
+
+        <div
+          className="relative z-10 w-full rounded-[30px] p-5 sm:p-7 text-white overflow-hidden liquid-glass"
+          style={{
+            background: isEco
+              ? 'linear-gradient(165deg, #043227 0%, #022019 55%, #011510 100%)'
+              : 'radial-gradient(circle at 18% 0%, rgba(16, 185, 129, 0.24) 0%, rgba(2, 40, 31, 0.92) 44%, rgba(1, 22, 17, 0.97) 100%)',
+            borderTopWidth: '1.5px',
+            borderRightWidth: '1.5px',
+            borderLeftWidth: '1.5px',
+            borderBottomWidth: '4px',
+            borderStyle: 'solid',
+            borderTopColor: 'rgba(167, 243, 208, 0.55)',
+            borderRightColor: 'rgba(110, 231, 183, 0.35)',
+            borderLeftColor: 'rgba(110, 231, 183, 0.35)',
+            borderBottomColor: 'rgba(5, 150, 105, 0.72)',
+            boxShadow:
+              '0 28px 75px -18px rgba(0, 0, 0, 0.85), 0 0 42px rgba(16, 185, 129, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.24)',
+          }}
+        >
         {/* Detalles botánicos serenos en esquinas y 4 luciérnagas suaves */}
         <EnredaderaEsquina posicion="top-left" />
         <EnredaderaEsquina posicion="bottom-right" />
-        {LUCIERNAGAS.map((l, idx) => (
+        {!isEco && LUCIERNAGAS.map((l, idx) => (
           <motion.span
             key={idx}
             aria-hidden="true"
@@ -791,6 +802,7 @@ export default function ModalRetoNaturae({
                 : 'Continuar expedición →'}
             </motion.button>
           )}
+        </div>
         </div>
       </motion.div>
     </motion.div>
