@@ -350,8 +350,11 @@ export default function AltarDecodificacion({
   onCompletar,
   onSafeExit,
 }: AltarDecodificacionProps) {
+  const esJefeFinal = modal.tipo === 'boss';
+
+  // En el Jefe Final está estrictamente prohibido salir con Esc
   useModalEscape({
-    isOpen: true,
+    isOpen: !esJefeFinal,
     onEscape: onSafeExit,
     priority: 'modal',
   });
@@ -948,7 +951,14 @@ export default function AltarDecodificacion({
                     {silabasRecolectadas}/4
                   </span>
                 </div>
-                <BotonSalidaMinijuego onSafeExit={onSafeExit} />
+                {!esJefeFinal ? (
+                  <BotonSalidaMinijuego onSafeExit={onSafeExit} />
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-100 border border-amber-300/40 bg-amber-950/50">
+                    <span>🔒</span>
+                    <span>Combate Final</span>
+                  </span>
+                )}
               </div>
             </div>
 

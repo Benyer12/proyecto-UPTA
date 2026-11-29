@@ -348,7 +348,17 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     };
   }, []);
 
+  const [retoPendientePos, setRetoPendientePos] = useState<number | null>(null);
+
   const handleSalirModalSeguro = useCallback(() => {
+    // Seguridad estricta: prohibido cerrar el Jefe Final con Esc o Salir
+    if (bossBattleActive) return;
+
+    const salioSinResponder =
+      (question !== null && qStatus === 'idle') ||
+      (specialSequence.length > 0 && specialStatus === 'idle') ||
+      (trapAsteroids.length > 0 && trapStatus === 'idle');
+
     if (moveIntervalRef.current) {
       clearInterval(moveIntervalRef.current);
       moveIntervalRef.current = null;
@@ -367,13 +377,16 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     setTrapCondition(null);
     setTrapSelected(null);
     setTrapStatus('idle');
-    setBossBattleActive(false);
-    setBossSelectedOpt(null);
-    setBossStatus('idle');
     setRolling(false);
     setCaminando(false);
-    setAvisoFlotante('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
-  }, []);
+
+    if (salioSinResponder) {
+      setRetoPendientePos(pos);
+      setAvisoFlotante('🔒 Saliste sin responder. Debes responder el reto de esta casilla antes de volver a lanzar el dado.');
+    } else {
+      setAvisoFlotante('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
+    }
+  }, [bossBattleActive, question, qStatus, specialSequence.length, specialStatus, trapAsteroids.length, trapStatus, pos]);
 
   useModalEscape({
     isOpen: mostrarGuia,
@@ -617,6 +630,12 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
   /* ── Lanzar el Dado 3D Cuántico ── */
   const handleIniciarSalto = useCallback(() => {
     if (rolling || caminando || modalAbierto) return;
+    // Seguridad estricta: si cerró una pregunta sin responder, reabrir el reto pendiente sin lanzar el dado
+    if (retoPendientePos !== null) {
+      setAvisoFlotante('🔒 Responde primero el reto pendiente de esta casilla para poder lanzar el dado.');
+      activarEventoCasilla(retoPendientePos);
+      return;
+    }
     if (pos >= TOTAL - 1) {
       startBossBattle();
       return;
@@ -626,7 +645,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     setRolling(true);
     playDiceRoll();
     setAvisoFlotante('Calculando vector de salto cuántico...');
-  }, [rolling, caminando, modalAbierto, pos, startBossBattle]);
+  }, [rolling, caminando, modalAbierto, retoPendientePos, activarEventoCasilla, pos, startBossBattle]);
 
   const handleRollComplete = useCallback(() => {
     setRolling(false);
@@ -675,6 +694,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
 
     const ordenada = [...specialSequence].sort((a, b) => a - b);
     const esCorrecta = specialSelection.every((val, i) => val === ordenada[i]);
+    setRetoPendientePos(null);
     registrarDesempenoRegular(esCorrecta);
 
     if (esCorrecta) {
@@ -708,6 +728,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     if (selectedOpt === null) return;
 
     const esCorrecta = selectedOpt === question.indiceRespuestaCorrecta;
+    setRetoPendientePos(null);
     registrarDesempenoRegular(esCorrecta);
 
     if (esCorrecta) {
@@ -729,6 +750,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
       setTrapSelected(idx);
       const numero = trapAsteroids[idx];
       const esCorrecta = trapCondition.cumple(numero);
+      setRetoPendientePos(null);
       registrarDesempenoRegular(esCorrecta);
 
       if (esCorrecta) {

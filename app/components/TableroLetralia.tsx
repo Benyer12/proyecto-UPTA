@@ -302,17 +302,30 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
     };
   }, []);
 
+  const [retoPendiente, setRetoPendiente] = useState<ModalRetoActivo | null>(null);
+
   const handleSalirModalSeguro = useCallback(() => {
+    // Seguridad estricta: prohibido cerrar el Jefe Final con Esc o Salir
+    if (modalActivo?.tipo === 'boss') return;
+
     walkCancelledRef.current = true;
     if (walkTimeoutRef.current) {
       clearTimeout(walkTimeoutRef.current);
       walkTimeoutRef.current = null;
     }
+    if (modalActivo) {
+      setRetoPendiente(modalActivo);
+      setModalActivo(null);
+      setRodandoDado(false);
+      setCaminando(false);
+      setAvisoFlotante('🔒 Saliste sin responder. Debes responder el reto de esta casilla antes de volver a lanzar el dado.');
+      return;
+    }
     setModalActivo(null);
     setRodandoDado(false);
     setCaminando(false);
     setAvisoFlotante('Reto cerrado. Lanza el dado astral para continuar tu viaje.');
-  }, []);
+  }, [modalActivo]);
 
   useModalEscape({
     isOpen: mostrarCodice,
@@ -532,6 +545,12 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
   /* ── Lanzar el Dado ── */
   const handleLanzarDado = useCallback(() => {
     if (rodandoDado || caminando || eligiendoRama || modalActivo !== null || victoriaFinal) return;
+    // Seguridad estricta: si cerró un reto sin responder, reabrirlo sin lanzar el dado
+    if (retoPendiente !== null) {
+      setAvisoFlotante('🔒 Responde primero el reto pendiente de esta casilla para poder lanzar el dado.');
+      setModalActivo(retoPendiente);
+      return;
+    }
     if (casillaActual?.id === 'start_5' && !ramaElegida) {
       setEligiendoRama(true);
       return;
@@ -541,7 +560,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
     setRodandoDado(true);
     playDiceRoll();
     setAvisoFlotante('Rodando el dado astral...');
-  }, [rodandoDado, caminando, eligiendoRama, modalActivo, victoriaFinal, casillaActual, ramaElegida]);
+  }, [rodandoDado, caminando, eligiendoRama, modalActivo, victoriaFinal, retoPendiente, casillaActual, ramaElegida]);
 
   /* ── Cuando el Dado 3D termina de girar ── */
   const handleDadoCompletado = useCallback(() => {
@@ -701,6 +720,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
         }
       }
 
+      setRetoPendiente(null);
       if (res.exito && casillaActual) {
         setCompletadas((prev) => {
           const nuevo = new Set(prev);

@@ -468,7 +468,13 @@ export default function TableroNaturae({
     };
   }, []);
 
+  const [retoPendiente, setRetoPendiente] = useState<PreguntaCiencias | null>(null);
+
   const handleSalirModalSeguro = useCallback(() => {
+    // Seguridad estricta: prohibido cerrar el Jefe Final con Esc o Salir
+    if (esJefeFinal) return;
+
+    const salioSinResponder = preguntaActiva !== null && estadoPregunta === 'esperando';
     if (walkTimerRef.current) {
       clearInterval(walkTimerRef.current);
       walkTimerRef.current = null;
@@ -477,17 +483,24 @@ export default function TableroNaturae({
       clearTimeout(closeQuestionTimeoutRef.current);
       closeQuestionTimeoutRef.current = null;
     }
+    if (salioSinResponder) {
+      setRetoPendiente(preguntaActiva);
+    }
     setPreguntaActiva(null);
     setOpcionElegida(null);
     setEstadoPregunta('esperando');
     setEsJefeFinal(false);
     setRolling(false);
     setCaminando(false);
-    setAviso('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
-  }, []);
+    setAviso(
+      salioSinResponder
+        ? '🔒 Saliste sin responder. Debes responder la pregunta pendiente antes de volver a lanzar el dado.'
+        : 'Reto cerrado. Lanza el dado cuántico cuando quieras continuar.',
+    );
+  }, [esJefeFinal, preguntaActiva, estadoPregunta]);
 
   useModalEscape({
-    isOpen: Boolean(preguntaActiva),
+    isOpen: Boolean(preguntaActiva) && !esJefeFinal,
     onEscape: handleSalirModalSeguro,
     priority: 'modal',
   });
@@ -594,12 +607,21 @@ export default function TableroNaturae({
 
   const handleIniciarSalto = useCallback(() => {
     if (rolling || caminando || modalAbierto) return;
+    // Seguridad estricta: si cerró la pregunta sin responder, reabrirla sin lanzar el dado
+    if (retoPendiente !== null) {
+      setAviso('🔒 Responde primero la pregunta pendiente de esta casilla para poder lanzar el dado.');
+      setPreguntaActiva(retoPendiente);
+      setOpcionElegida(null);
+      setEstadoPregunta('esperando');
+      setEsJefeFinal(false);
+      return;
+    }
     const roll = Math.floor(Math.random() * 4) + 1;
     setDiceResult(roll);
     setRolling(true);
     setAviso('Calculando salto bio-cósmico...');
     playDiceRoll();
-  }, [rolling, caminando, modalAbierto]);
+  }, [rolling, caminando, modalAbierto, retoPendiente]);
 
   const handleDadoCompletado = useCallback(() => {
     setRolling(false);
@@ -709,6 +731,7 @@ export default function TableroNaturae({
         .catch(() => {});
     }
 
+    setRetoPendiente(null);
     if (closeQuestionTimeoutRef.current) {
       clearTimeout(closeQuestionTimeoutRef.current);
     }
@@ -1040,7 +1063,14 @@ export default function TableroNaturae({
                       {HINT_SHORTCUT_LABELS.shortcutHint}
                     </kbd>
                   </button>
-                  <BotonSalidaMinijuego onSafeExit={handleSalirModalSeguro} />
+                  {!esJefeFinal ? (
+                    <BotonSalidaMinijuego onSafeExit={handleSalirModalSeguro} />
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-100 border border-amber-300/40 bg-amber-950/50">
+                      <span>🔒</span>
+                      <span>Combate Final</span>
+                    </span>
+                  )}
                 </div>
               </div>
               <h3 className="text-lg font-bold leading-snug">{preguntaActiva.pregunta}</h3>
