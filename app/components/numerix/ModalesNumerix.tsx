@@ -371,96 +371,6 @@ function CuboCuantico3D({
   );
 }
 
-/** Balanza y Deslizador Cuántico (E-03: entrada por balanza y deslizar sincronizada con los cubos 3D). */
-function BalanzaDeslizadorCuantico({
-  opciones,
-  seleccionada,
-  estado,
-  onSeleccionar,
-}: {
-  opciones: string[];
-  seleccionada: number | null;
-  estado: 'idle' | 'correct' | 'incorrect';
-  onSeleccionar?: (idx: number) => void;
-}) {
-  if (!opciones || opciones.length === 0) return null;
-  const idxActual = seleccionada ?? 0;
-  const valorElegido = seleccionada !== null ? opciones[seleccionada] : '—';
-  const inclinacion =
-    estado === 'correct'
-      ? 0
-      : estado === 'incorrect'
-        ? -11
-        : seleccionada === null
-          ? -7
-          : (idxActual - (opciones.length - 1) / 2) * 3.5;
-
-  const colorHaz =
-    estado === 'correct' ? '#6EE7B7' : estado === 'incorrect' ? '#FB7185' : '#67E8F9';
-
-  return (
-    <div
-      className="relative z-20 mx-auto w-full max-w-xl rounded-2xl px-4 py-2.5 liquid-glass-pill flex flex-col sm:flex-row items-center gap-3"
-      style={{
-        background: 'linear-gradient(135deg, rgba(15, 23, 56, 0.72) 0%, rgba(30, 58, 138, 0.45) 100%)',
-        borderColor: `${colorHaz}55`,
-      }}
-    >
-      {/* Balanza visual SVG */}
-      <div className="flex items-center gap-2 shrink-0" aria-hidden="true">
-        <svg width="78" height="36" viewBox="0 0 84 40" className="overflow-visible">
-          <line x1="42" y1="36" x2="42" y2="10" stroke="#93C5FD" strokeWidth="2.5" strokeLinecap="round" />
-          <rect x="28" y="34" width="28" height="4" rx="2" fill="#38BDF8" fillOpacity="0.65" />
-          <g
-            style={{
-              transformOrigin: '42px 12px',
-              transform: `rotate(${inclinacion}deg)`,
-              transition: 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
-            }}
-          >
-            <line x1="12" y1="12" x2="72" y2="12" stroke={colorHaz} strokeWidth="2.6" strokeLinecap="round" />
-            <circle cx="42" cy="12" r="3.5" fill="#FFFFFF" />
-            <path d="M12 12 L7 23 L17 23 Z" fill="none" stroke="#BAE6FD" strokeWidth="1.2" />
-            <line x1="6" y1="23" x2="18" y2="23" stroke="#BAE6FD" strokeWidth="2" strokeLinecap="round" />
-            <path d="M72 12 L67 23 L77 23 Z" fill="none" stroke={colorHaz} strokeWidth="1.2" />
-            <line x1="66" y1="23" x2="78" y2="23" stroke={colorHaz} strokeWidth="2" strokeLinecap="round" />
-          </g>
-        </svg>
-        <div className="text-left leading-tight">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-200/80">
-            Balanza · Deslizar
-          </div>
-          <div className="text-xs font-black text-white tabular-nums">
-            {estado === 'correct'
-              ? `Equilibrada (${valorElegido})`
-              : estado === 'incorrect'
-                ? `Descalibrada (${valorElegido})`
-                : `Valor: ${valorElegido}`}
-          </div>
-        </div>
-      </div>
-
-      {/* Control deslizador sincronizado */}
-      <div className="flex-1 w-full flex items-center gap-2.5">
-        <input
-          type="range"
-          min={0}
-          max={Math.max(0, opciones.length - 1)}
-          step={1}
-          value={idxActual}
-          disabled={estado !== 'idle'}
-          aria-label="Deslizar para seleccionar opción en la balanza cuántica"
-          onChange={(e) => onSeleccionar?.(Number(e.target.value))}
-          className="w-full accent-cyan-400 cursor-pointer disabled:opacity-50"
-        />
-        <span className="text-[11px] font-mono font-bold text-cyan-200 whitespace-nowrap">
-          {seleccionada !== null ? `#${seleccionada + 1}` : 'Desliza'}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 /** Base del Reactor Cuántico luminosa con núcleo de plasma y 4 cápsulas de energía Liquid Glass. */
 function BaseReactorCuantico({
   ranuras,
@@ -1038,16 +948,6 @@ export function ModalReactorCuantico({
                 );
               })}
           </div>
-
-          {/* ── BALANZA Y DESLIZADOR CUÁNTICO (E-03) ── */}
-          {!esSecuencia && pregunta && (
-            <BalanzaDeslizadorCuantico
-              opciones={pregunta.opciones}
-              seleccionada={opcionSeleccionada}
-              estado={estadoPregunta}
-              onSeleccionar={onSeleccionarOpcion}
-            />
-          )}
 
           {/* ── BASE DEL REACTOR ORBITAL LUMINOSA ── */}
           <div className="relative z-10 -my-1">

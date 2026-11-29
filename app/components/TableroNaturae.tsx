@@ -1185,28 +1185,6 @@ export default function TableroNaturae({
                   );
                 })}
               </div>
-              {/* Deslizador rápido de respuesta (E-03 deslizar) */}
-              {estadoPregunta === 'esperando' && preguntaActiva.opciones.length > 1 && (
-                <div className="rounded-xl bg-emerald-950/60 border border-emerald-400/25 px-3.5 py-2 flex items-center gap-3">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200/85 whitespace-nowrap">
-                    Deslizar opción
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={preguntaActiva.opciones.length - 1}
-                    step={1}
-                    value={opcionElegida ?? 0}
-                    aria-label="Deslizar para seleccionar opción de respuesta"
-                    onChange={(e) => setOpcionElegida(Number(e.target.value))}
-                    className="w-full accent-emerald-400 cursor-pointer"
-                  />
-                  <span className="text-xs font-mono font-black text-emerald-300 tabular-nums">
-                    {opcionElegida !== null ? `#${opcionElegida + 1}` : '—'}
-                  </span>
-                </div>
-              )}
-
               {/* Validación instantánea y explicación educativa (S-01) */}
               {estadoPregunta !== 'esperando' && (
                 <div
