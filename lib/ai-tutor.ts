@@ -345,7 +345,17 @@ globalForGeminiCooldown.__geminiModelCooldownUntil = geminiModelCooldownUntil;
 
 function calcularCooldownMsPorError(mensaje: string): number {
   const lower = mensaje.toLowerCase();
-  if (lower.includes('per day') || lower.includes('daily') || lower.includes('404') || lower.includes('not found')) {
+  // Modelo retirado / inexistente: bloquearlo 24h para no perder tiempo en cada petición
+  if (
+    lower.includes('404') ||
+    lower.includes('not found') ||
+    lower.includes('deprecated') ||
+    lower.includes('no longer available') ||
+    lower.includes('is not supported')
+  ) {
+    return 24 * 60 * 60 * 1000;
+  }
+  if (lower.includes('per day') || lower.includes('daily')) {
     return 30 * 60 * 1000;
   }
   if (
@@ -363,7 +373,7 @@ function calcularCooldownMsPorError(mensaje: string): number {
 
 /**
  * Motor en la nube exclusivo con Google Gemini API (@google/genai):
- * 1) Google AI Studio Cloud priorizando modelos ultrarrápidos (gemini-3.5-flash-lite, gemini-3.1-flash-lite, gemini-4-hydrogen)
+ * 1) Google AI Studio Cloud con cadena configurable (GEMINI_MODEL / GEMINI_FALLBACK_MODELS) → gemini-4-hydrogen → gemini-4-argon → gemma-4 → flash-lite
  * 2) thinking_level: 'minimal' + timeout estricto por modelo para evitar que la interfaz se quede pegada
  * 3) Respaldo adaptativo local instantáneo si no hay clave configurada o la red falla
  */
@@ -389,13 +399,27 @@ export async function consultarGoogleGemini(
   if (geminiKey) {
     try {
       const genai = new GoogleGenAI({ apiKey: geminiKey });
+      // Cadena de modelos configurable SIN tocar código:
+      //   GEMINI_MODEL=modelo-principal
+      //   GEMINI_FALLBACK_MODELS=modelo2,modelo3
+      // Si Google retira un modelo (404 / not found), se salta automáticamente al siguiente.
+      const modeloEnv = (process.env.GEMINI_MODEL || '').trim();
+      const fallbacksEnv = (process.env.GEMINI_FALLBACK_MODELS || '')
+        .split(',')
+        .map((m) => m.trim())
+        .filter(Boolean);
       const modelosBase = [
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-4-hydrogen',
+        ...(modeloEnv ? [modeloEnv] : []),
+        ...fallbacksEnv,
+        'gemini-4-hydrogen', // Principal: estable, rápido y balanceado
+        'gemini-4-argon', // Respaldo 1: familia Gemini 4
+        'gemma-4-26b-a4b-it', // Respaldo 2: Gemma 4 (misma API key)
+        'gemini-3.5-flash-lite', // Último respaldo (puede ser retirado)
       ];
       const preferidoValido =
-        modeloPreferido && modeloPreferido.startsWith('gemini-')
+        !modeloEnv &&
+        modeloPreferido &&
+        (modeloPreferido.startsWith('gemini-') || modeloPreferido.startsWith('gemma-'))
           ? modeloPreferido
           : undefined;
       const modelosGoogle = Array.from(
@@ -415,9 +439,10 @@ export async function consultarGoogleGemini(
               model,
               input: prompt,
               system_instruction: systemPrompt,
-              generation_config: {
-                thinking_level: 'minimal',
-              },
+              // Gemma no usa thinking_level; solo se envía a modelos Gemini
+              ...(model.startsWith('gemma-')
+                ? {}
+                : { generation_config: { thinking_level: 'minimal' as const } }),
               store: false,
             }),
             new Promise<never>((_, reject) => {
