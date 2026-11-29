@@ -21,14 +21,14 @@ const FACE_COLORS: Record<number, string> = {
   6: '#3B0764',
 };
 
-// Ángulo isométrico 3D donde se aprecian 3 caras del cubo con la cara ganadora al frente
+// Ángulo exacto de frente (0° / 90° / 180°) para que el dado aterrice completamente plano y derecho
 const FACE_ROTATIONS: Record<number, { rotateX: number; rotateY: number }> = {
-  1: { rotateX: -22, rotateY: 26 },
-  2: { rotateX: -22, rotateY: -64 },
-  3: { rotateX: -112, rotateY: 26 },
-  4: { rotateX: 68, rotateY: 26 },
-  5: { rotateX: -22, rotateY: 116 },
-  6: { rotateX: 22, rotateY: 206 },
+  1: { rotateX: 0, rotateY: 0 },
+  2: { rotateX: 0, rotateY: -90 },
+  3: { rotateX: -90, rotateY: 0 },
+  4: { rotateX: 90, rotateY: 0 },
+  5: { rotateX: 0, rotateY: 90 },
+  6: { rotateX: 0, rotateY: 180 },
 };
 
 const DICE_PIP_LAYOUTS: Record<number, number[][]> = {
