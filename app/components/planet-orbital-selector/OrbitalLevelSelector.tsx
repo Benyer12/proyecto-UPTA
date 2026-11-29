@@ -93,7 +93,7 @@ export function OrbitalLevelSelector({
         />
 
         {/* Escenario Orbital de Escritorio (md y superior) */}
-        <div className="relative hidden h-[520px] w-full md:block lg:h-[540px]">
+        <div className="relative hidden h-[560px] w-full md:block lg:h-[580px]">
           {/* Anillos elípticos inclinados, anillo sólido interior y conectores con nodos romboidales */}
           <OrbitalRingsSvg
             theme={theme}

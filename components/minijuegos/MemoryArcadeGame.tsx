@@ -56,11 +56,13 @@ export default function MemoryArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const [levelIdx, setLevelIdx] = useState(0);
@@ -86,6 +88,9 @@ export default function MemoryArcadeGame({
   const savedCurrentRunRef = useRef(false);
   const onFinishRef = useRef(onGameFinished);
   onFinishRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
+  const attemptPaidRef = useRef(false);
 
   const flushPartialRunIfAny = useCallback(() => {
     if (!savedCurrentRunRef.current && score > 0) {
@@ -111,6 +116,8 @@ export default function MemoryArcadeGame({
   }, [initialAttempts]);
 
   const startFromLevel1 = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    attemptPaidRef.current = true;
     flushPartialRunIfAny();
     lockRef.current = false;
     savedCurrentRunRef.current = false;
@@ -145,6 +152,10 @@ export default function MemoryArcadeGame({
   const handleCardClick = (idx: number) => {
     if (lockRef.current || levelDone || campaignWon) return;
     if (flippedIndices.includes(idx) || cards[idx].matched) return;
+    if (!attemptPaidRef.current) {
+      if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+      attemptPaidRef.current = true;
+    }
 
     const nextFlipped = [...flippedIndices, idx];
     setFlippedIndices(nextFlipped);

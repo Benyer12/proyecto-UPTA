@@ -58,12 +58,14 @@ export default function SnakeArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   userKey: string;
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: SnakeMatchResult) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const isLight = useThemeStore((s) => s.theme === 'light');
@@ -76,6 +78,13 @@ export default function SnakeArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [activeArrow, setActiveArrow] = useState<Direction | null>(null);
+  const arrowRefs = useRef<Record<Direction, HTMLButtonElement | null>>({
+    UP: null,
+    DOWN: null,
+    LEFT: null,
+    RIGHT: null,
+  });
 
   const snakeRef = useRef<Point[]>([...INITIAL_SNAKE]);
   const dirRef = useRef<Direction>(INITIAL_DIR);
@@ -91,6 +100,8 @@ export default function SnakeArcadeGame({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const onGameFinishedRef = useRef(onGameFinished);
   onGameFinishedRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   const storageKey = `arcade_snake_best_${userKey || 'guest'}`;
 
@@ -254,6 +265,10 @@ export default function SnakeArcadeGame({
   }, [drawBoard]);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     const startSnake = INITIAL_SNAKE.map((p) => ({ ...p }));
     snakeRef.current = startSnake;
     dirRef.current = INITIAL_DIR;
@@ -284,6 +299,8 @@ export default function SnakeArcadeGame({
   }, []);
 
   const queueDirection = useCallback((nextDir: Direction) => {
+    setActiveArrow(nextDir);
+    arrowRefs.current[nextDir]?.focus({ preventScroll: true });
     if (statusRef.current === 'idle') {
       startNewGame();
     }
@@ -553,7 +570,11 @@ export default function SnakeArcadeGame({
                 {status === 'playing' || status === 'paused' ? (
                   <button
                     type="button"
-                    onClick={togglePause}
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      togglePause();
+                    }}
                     className="min-h-[32px] px-3.5 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/[0.14] text-xs font-semibold text-white cursor-pointer"
                   >
                     {status === 'paused' ? 'Reanudar' : 'Pausar'}
@@ -565,7 +586,11 @@ export default function SnakeArcadeGame({
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setSpeedMode(mode)}
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      setSpeedMode(mode);
+                    }}
                     className={`min-h-[38px] rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       speedMode === mode
                         ? 'bg-[#67E8F9] text-black border-[#67E8F9]'
@@ -586,35 +611,63 @@ export default function SnakeArcadeGame({
               <div className="grid grid-cols-3 gap-2 max-w-[180px] mx-auto">
                 <div />
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.UP = el;
+                  }}
                   type="button"
                   onClick={() => queueDirection('UP')}
                   aria-label="Mover arriba"
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'UP'
+                      ? 'border-[#67E8F9] bg-[#67E8F9]/25 text-[#67E8F9] ring-2 ring-[#67E8F9]/80 shadow-[0_0_16px_rgba(103,232,249,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   ↑
                 </button>
                 <div />
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.LEFT = el;
+                  }}
                   type="button"
                   onClick={() => queueDirection('LEFT')}
                   aria-label="Mover a la izquierda"
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'LEFT'
+                      ? 'border-[#67E8F9] bg-[#67E8F9]/25 text-[#67E8F9] ring-2 ring-[#67E8F9]/80 shadow-[0_0_16px_rgba(103,232,249,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   ←
                 </button>
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.DOWN = el;
+                  }}
                   type="button"
                   onClick={() => queueDirection('DOWN')}
                   aria-label="Mover abajo"
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'DOWN'
+                      ? 'border-[#67E8F9] bg-[#67E8F9]/25 text-[#67E8F9] ring-2 ring-[#67E8F9]/80 shadow-[0_0_16px_rgba(103,232,249,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   ↓
                 </button>
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.RIGHT = el;
+                  }}
                   type="button"
                   onClick={() => queueDirection('RIGHT')}
                   aria-label="Mover a la derecha"
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'RIGHT'
+                      ? 'border-[#67E8F9] bg-[#67E8F9]/25 text-[#67E8F9] ring-2 ring-[#67E8F9]/80 shadow-[0_0_16px_rgba(103,232,249,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   →
                 </button>

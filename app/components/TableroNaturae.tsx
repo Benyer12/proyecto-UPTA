@@ -13,7 +13,9 @@ import {
 import { useParams, useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useAuthStore } from '../../lib/auth-store';
+import { useFuelStore } from '../../lib/fuel-store';
 import { useSettingsStore } from '../../lib/settings-store';
+import { FuelBadge } from '../../components/FuelBadge';
 import {
   guardarProgresoHibrido,
   hayConexionInternet,
@@ -381,10 +383,24 @@ export default function TableroNaturae({
     };
   }, []);
 
+  const [retoPendiente, setRetoPendiente] = useState<PreguntaCienciasNaturae | null>(null);
+
   const handleSalirModalSeguro = useCallback(() => {
+    // Seguridad estricta: prohibido cerrar el Jefe Final con Esc o Salir
+    if (esJefeFinal) return;
+
+    const salioSinResponder = preguntaActiva !== null && estadoPregunta === 'esperando';
+    const salioConError = preguntaActiva !== null && estadoPregunta === 'incorrecta';
     if (walkTimerRef.current) {
       clearInterval(walkTimerRef.current);
       walkTimerRef.current = null;
+    }
+    if (salioSinResponder) {
+      setRetoPendiente(preguntaActiva);
+    } else if (salioConError && pos > 0) {
+      const destinoRetroceso = Math.max(0, pos - 3);
+      setPos(destinoRetroceso);
+      onPositionChange?.(destinoRetroceso);
     }
     setPreguntaActiva(null);
     setOpcionElegida(null);
@@ -392,8 +408,14 @@ export default function TableroNaturae({
     setEsJefeFinal(false);
     setRolling(false);
     setCaminando(false);
-    setAviso('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
-  }, []);
+    setAviso(
+      salioSinResponder
+        ? '🔒 Saliste sin responder. Debes responder la pregunta pendiente antes de volver a lanzar el dado.'
+        : salioConError
+          ? 'Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.'
+          : 'Reto cerrado. Lanza el dado cuántico cuando quieras continuar.',
+    );
+  }, [esJefeFinal, preguntaActiva, estadoPregunta, pos, onPositionChange]);
 
   useModalEscape({
     isOpen: mostrarGuia,
@@ -512,7 +534,13 @@ export default function TableroNaturae({
         const pct = totalCount > 0 ? (okCount / totalCount) * 100 : 100;
         const estrellasReg = pct >= 90 ? 3 : pct >= 70 ? 2 : 1;
         const totalEstrellas = estrellasReg + 3;
-        await guardarProgresoHibrido(String(userId), levelId, true, totalEstrellas);
+        await guardarProgresoHibrido(
+          String(userId),
+          levelId,
+          true,
+          totalEstrellas,
+          useFuelStore.getState().fuel,
+        );
       } catch (err) {
         console.error('Error guardando progreso Naturae:', err);
       } finally {
@@ -592,12 +620,32 @@ export default function TableroNaturae({
 
   const handleIniciarSalto = useCallback(() => {
     if (rolling || caminando || modalAbierto) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). No puedes lanzar el dado hasta la recarga de las 6:00 AM.',
+        )
+    ) {
+      setAviso('⛽ Sin combustible (0/25). Recarga automática a las 6:00 AM.');
+      return;
+    }
+    // Seguridad estricta: si cerró la pregunta sin responder, reabrirla sin lanzar el dado
+    if (retoPendiente !== null) {
+      setAviso('🔒 Responde primero la pregunta pendiente de esta casilla para poder lanzar el dado.');
+      setPreguntaActiva(retoPendiente);
+      setOpcionElegida(null);
+      setEstadoPregunta('esperando');
+      setEsJefeFinal(false);
+      return;
+    }
     const roll = Math.floor(Math.random() * 4) + 1;
     setDiceResult(roll);
     setRolling(true);
     setAviso('Calculando salto bio-cósmico...');
     playDiceRoll();
-  }, [rolling, caminando, modalAbierto]);
+  }, [rolling, caminando, modalAbierto, user?.id, retoPendiente]);
 
   const handleDadoCompletado = useCallback(() => {
     setRolling(false);
@@ -655,7 +703,43 @@ export default function TableroNaturae({
   }, [pos, diceResult, onPositionChange, abrirReto]);
 
   const handleConfirmarPregunta = useCallback(() => {
-    if (!preguntaActiva || opcionElegida === null || estadoPregunta !== 'esperando') return;
+    if (!preguntaActiva) return;
+
+    // Segundo clic ("Continuar") tras validar y mostrar explicación (S-01)
+    if (estadoPregunta !== 'esperando') {
+      const fueCorrecta = estadoPregunta === 'correcta';
+      setPreguntaActiva(null);
+      setOpcionElegida(null);
+      setEstadoPregunta('esperando');
+      if (esJefeFinal && fueCorrecta) {
+        playStarWin();
+        setVictoria(true);
+        guardarProgreso(aciertos, totalPreguntas);
+      } else if (esJefeFinal && !fueCorrecta) {
+        setAviso('Casi lo logras (-1 combustible). Lanza el dado o inténtalo de nuevo en la cúpula.');
+      } else if (!esJefeFinal && !fueCorrecta && pos > 0) {
+        const destinoRetroceso = Math.max(0, pos - 3);
+        setPos(destinoRetroceso);
+        onPositionChange?.(destinoRetroceso);
+        setAviso('Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.');
+      }
+      return;
+    }
+
+    if (opcionElegida === null) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). El tanque se recarga automáticamente a las 6:00 AM.',
+        )
+    ) {
+      setPreguntaActiva(null);
+      setOpcionElegida(null);
+      setEstadoPregunta('esperando');
+      return;
+    }
     const ok = opcionElegida === preguntaActiva.correcta;
     const nextTotal = totalPreguntas + 1;
     const nextAciertos = ok ? aciertos + 1 : aciertos;
@@ -667,6 +751,9 @@ export default function TableroNaturae({
       playCorrect();
     } else {
       setEstadoPregunta('incorrecta');
+      useFuelStore
+        .getState()
+        .consumeFuel(user?.id, 1, esJefeFinal ? 'naturae-boss-error' : 'naturae-pregunta-error');
       playIncorrect();
     }
 
@@ -711,13 +798,20 @@ export default function TableroNaturae({
         })
         .catch(() => {});
     }
+
+    setRetoPendiente(null);
   }, [
     preguntaActiva,
     opcionElegida,
     estadoPregunta,
     totalPreguntas,
     aciertos,
+    esJefeFinal,
+    pos,
+    onPositionChange,
+    guardarProgreso,
     rachaIA,
+    user?.id,
     user?.name,
     nivelIA,
     encolarPreguntaIANueva,
@@ -726,14 +820,21 @@ export default function TableroNaturae({
   const handleContinuarPregunta = useCallback(() => {
     const ok = estadoPregunta === 'correcta';
     setPreguntaActiva(null);
+    setOpcionElegida(null);
+    setEstadoPregunta('esperando');
     if (esJefeFinal && ok) {
       playStarWin();
       setVictoria(true);
       guardarProgreso(aciertos, totalPreguntas);
     } else if (esJefeFinal && !ok) {
-      setAviso('Casi lo logras. Lanza el dado o inténtalo de nuevo en la cúpula.');
+      setAviso('Casi lo logras (-1 combustible). Lanza el dado o inténtalo de nuevo en la cúpula.');
+    } else if (!esJefeFinal && !ok && pos > 0) {
+      const destinoRetroceso = Math.max(0, pos - 3);
+      setPos(destinoRetroceso);
+      onPositionChange?.(destinoRetroceso);
+      setAviso('Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.');
     }
-  }, [estadoPregunta, esJefeFinal, guardarProgreso, aciertos, totalPreguntas]);
+  }, [estadoPregunta, esJefeFinal, guardarProgreso, aciertos, totalPreguntas, pos, onPositionChange]);
 
   const isEco = useSettingsStore((s) => s.designMode === 'eco');
 
@@ -787,7 +888,7 @@ export default function TableroNaturae({
 
       {/* ── ESCENARIO PRINCIPAL DEL BOSQUE CÓSMICO 3D ── */}
       <div className="relative flex-1 h-[62vh] lg:h-full overflow-hidden flex items-center justify-center">
-        <div className="absolute top-3.5 left-4 z-30 flex items-center">
+        <div className="absolute top-3.5 left-4 z-30 flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => router.push('/dashboard')}
@@ -796,6 +897,7 @@ export default function TableroNaturae({
             <span className="text-[#00FF88]">←</span>
             <span>Mapa</span>
           </button>
+          <FuelBadge compact />
         </div>
 
         <div className="absolute top-3.5 left-1/2 -translate-x-1/2 z-30 flex items-center pointer-events-none">
@@ -863,26 +965,30 @@ export default function TableroNaturae({
           }}
         >
           <div className="relative text-center pt-0.5 pb-3 border-b border-emerald-300/15">
-            <div className="absolute left-0 top-0">
-              <EasyReadingTogglePill compact />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-20 shrink-0">
+                <EasyReadingTogglePill compact />
+              </div>
+              <div className="min-w-0 flex-1 pointer-events-none">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none truncate"
+                  style={{
+                    background: 'linear-gradient(135deg, #FFFFFF 0%, #6EE7B7 48%, #00FF88 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    fontFamily: "'Orbitron', sans-serif",
+                  }}
+                >
+                  NATURAE
+                </h1>
+                <p className="mt-1.5 text-[10px] font-bold tracking-[0.2em] text-[#6EE7B7] uppercase">
+                  SANTUARIO BIO-CÓSMICO
+                </p>
+              </div>
+              <div className="relative z-20 shrink-0">
+                <SoundTogglePill />
+              </div>
             </div>
-            <div className="absolute right-0 top-0">
-              <SoundTogglePill />
-            </div>
-            <h1
-              className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
-              style={{
-                background: 'linear-gradient(135deg, #FFFFFF 0%, #6EE7B7 48%, #00FF88 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                fontFamily: "'Orbitron', sans-serif",
-              }}
-            >
-              NATURAE
-            </h1>
-            <p className="mt-1.5 text-[10px] font-bold tracking-[0.26em] text-[#6EE7B7] uppercase">
-              SANTUARIO BIO-CÓSMICO
-            </p>
             <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#00FF88]/40 bg-[#022C22]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0]">
                 <span>Nivel 1 · Ciencias</span>

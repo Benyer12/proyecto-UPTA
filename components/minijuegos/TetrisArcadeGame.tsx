@@ -51,11 +51,13 @@ export default function TetrisArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -65,6 +67,13 @@ export default function TetrisArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [activeArrow, setActiveArrow] = useState<'UP' | 'LEFT' | 'DOWN' | 'RIGHT' | null>(null);
+  const arrowRefs = useRef<Record<'UP' | 'LEFT' | 'DOWN' | 'RIGHT', HTMLButtonElement | null>>({
+    UP: null,
+    LEFT: null,
+    DOWN: null,
+    RIGHT: null,
+  });
 
   const boardRef = useRef<BoardGrid>(emptyBoard());
   const pieceRef = useRef(randomPiece());
@@ -76,6 +85,8 @@ export default function TetrisArcadeGame({
   const reportedRef = useRef(false);
   const onFinishRef = useRef(onGameFinished);
   onFinishRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   useEffect(() => {
     setBestScore((prev) => Math.max(prev, initialBestScore));
@@ -261,6 +272,10 @@ export default function TetrisArcadeGame({
   }, [status, collides, lockPiece, draw]);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     boardRef.current = emptyBoard();
     pieceRef.current = randomPiece();
     scoreRef.current = 0;
@@ -278,15 +293,28 @@ export default function TetrisArcadeGame({
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      if (status !== 'playing') return;
       const k = e.key.toLowerCase();
       if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) {
         e.preventDefault();
       }
-      if (k === 'arrowleft' || k === 'a') moveHorizontal(-1);
-      else if (k === 'arrowright' || k === 'd') moveHorizontal(1);
-      else if (k === 'arrowup' || k === 'w') rotatePiece();
-      else if (k === 'arrowdown' || k === 's' || k === ' ') dropStep();
+      if (status !== 'playing') return;
+      if (k === 'arrowleft' || k === 'a') {
+        setActiveArrow('LEFT');
+        arrowRefs.current.LEFT?.focus({ preventScroll: true });
+        moveHorizontal(-1);
+      } else if (k === 'arrowright' || k === 'd') {
+        setActiveArrow('RIGHT');
+        arrowRefs.current.RIGHT?.focus({ preventScroll: true });
+        moveHorizontal(1);
+      } else if (k === 'arrowup' || k === 'w') {
+        setActiveArrow('UP');
+        arrowRefs.current.UP?.focus({ preventScroll: true });
+        rotatePiece();
+      } else if (k === 'arrowdown' || k === 's' || k === ' ') {
+        setActiveArrow('DOWN');
+        arrowRefs.current.DOWN?.focus({ preventScroll: true });
+        dropStep();
+      }
     };
     window.addEventListener('keydown', down, { passive: false });
     return () => window.removeEventListener('keydown', down);
@@ -382,31 +410,75 @@ export default function TetrisArcadeGame({
           <div className="grid grid-cols-3 gap-2 w-[200px]">
             <div />
             <button
+              ref={(el) => {
+                arrowRefs.current.UP = el;
+              }}
               type="button"
-              onClick={rotatePiece}
-              className="h-12 rounded-xl border border-[#C4B5FD]/40 bg-[#C4B5FD]/15 text-[#E9D5FF] font-bold text-xs cursor-pointer"
+              onClick={() => {
+                setActiveArrow('UP');
+                arrowRefs.current.UP?.focus({ preventScroll: true });
+                rotatePiece();
+              }}
+              className={`h-12 rounded-xl border font-bold text-xs cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'UP'
+                  ? 'border-[#C4B5FD] bg-[#C4B5FD]/30 text-white ring-2 ring-[#C4B5FD]/80 shadow-[0_0_16px_rgba(196,181,253,0.5)] scale-95'
+                  : 'border-[#C4B5FD]/40 bg-[#C4B5FD]/15 text-[#E9D5FF]'
+              }`}
             >
               Rotar ↻
             </button>
             <div />
             <button
+              ref={(el) => {
+                arrowRefs.current.LEFT = el;
+              }}
               type="button"
-              onClick={() => moveHorizontal(-1)}
-              className="h-12 rounded-xl border border-white/15 bg-white/[0.08] text-white font-bold text-lg cursor-pointer"
+              onClick={() => {
+                setActiveArrow('LEFT');
+                arrowRefs.current.LEFT?.focus({ preventScroll: true });
+                moveHorizontal(-1);
+              }}
+              className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'LEFT'
+                  ? 'border-[#C4B5FD] bg-[#C4B5FD]/25 text-[#E9D5FF] ring-2 ring-[#C4B5FD]/80 shadow-[0_0_16px_rgba(196,181,253,0.5)] scale-95'
+                  : 'border-white/15 bg-white/[0.08] text-white'
+              }`}
             >
               ←
             </button>
             <button
+              ref={(el) => {
+                arrowRefs.current.DOWN = el;
+              }}
               type="button"
-              onClick={dropStep}
-              className="h-12 rounded-xl border border-white/15 bg-white/[0.08] text-white font-bold text-lg cursor-pointer"
+              onClick={() => {
+                setActiveArrow('DOWN');
+                arrowRefs.current.DOWN?.focus({ preventScroll: true });
+                dropStep();
+              }}
+              className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'DOWN'
+                  ? 'border-[#C4B5FD] bg-[#C4B5FD]/25 text-[#E9D5FF] ring-2 ring-[#C4B5FD]/80 shadow-[0_0_16px_rgba(196,181,253,0.5)] scale-95'
+                  : 'border-white/15 bg-white/[0.08] text-white'
+              }`}
             >
               ↓
             </button>
             <button
+              ref={(el) => {
+                arrowRefs.current.RIGHT = el;
+              }}
               type="button"
-              onClick={() => moveHorizontal(1)}
-              className="h-12 rounded-xl border border-white/15 bg-white/[0.08] text-white font-bold text-lg cursor-pointer"
+              onClick={() => {
+                setActiveArrow('RIGHT');
+                arrowRefs.current.RIGHT?.focus({ preventScroll: true });
+                moveHorizontal(1);
+              }}
+              className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'RIGHT'
+                  ? 'border-[#C4B5FD] bg-[#C4B5FD]/25 text-[#E9D5FF] ring-2 ring-[#C4B5FD]/80 shadow-[0_0_16px_rgba(196,181,253,0.5)] scale-95'
+                  : 'border-white/15 bg-white/[0.08] text-white'
+              }`}
             >
               →
             </button>

@@ -82,7 +82,7 @@ export default function DesignModeTogglePill({
     >
       <div
         role="group"
-        aria-label="Cambiar entre Modo Style y Modo Ahorro"
+        aria-label="Cambiar entre Modo Ultra y Modo Ahorro"
         className="inline-flex items-center gap-1"
       >
         <button
@@ -90,8 +90,8 @@ export default function DesignModeTogglePill({
           disabled={disabled}
           onClick={() => handleSelect('original')}
           aria-pressed={designMode === 'original'}
-          aria-label="Activar Modo Style"
-          title="Modo Style"
+          aria-label="Activar Modo Ultra"
+          title="Modo Ultra"
           className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer disabled:opacity-60 ${
             showLabels ? 'px-3.5 text-xs font-semibold' : 'w-[34px]'
           } ${
@@ -102,7 +102,7 @@ export default function DesignModeTogglePill({
           data-active-pill={designMode === 'original' ? 'true' : undefined}
         >
           <StyleCurveIcon className="w-4 h-4 shrink-0" />
-          {showLabels && <span>Style</span>}
+          {showLabels && <span>Ultra</span>}
         </button>
 
         <button

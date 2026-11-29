@@ -4,7 +4,9 @@ import { type CSSProperties, useState, useCallback, useRef, useEffect, useMemo }
 import { useParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../lib/auth-store';
+import { useFuelStore } from '../../lib/fuel-store';
 import { useSettingsStore } from '../../lib/settings-store';
+import { FuelBadge } from '../../components/FuelBadge';
 import { getPlanetById } from '../../lib/mock-data';
 import {
   guardarProgresoHibrido,
@@ -302,17 +304,30 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
     };
   }, []);
 
+  const [retoPendiente, setRetoPendiente] = useState<ModalRetoActivo | null>(null);
+
   const handleSalirModalSeguro = useCallback(() => {
+    // Seguridad estricta: prohibido cerrar el Jefe Final con Esc o Salir
+    if (modalActivo?.tipo === 'boss') return;
+
     walkCancelledRef.current = true;
     if (walkTimeoutRef.current) {
       clearTimeout(walkTimeoutRef.current);
       walkTimeoutRef.current = null;
     }
+    if (modalActivo) {
+      setRetoPendiente(modalActivo);
+      setModalActivo(null);
+      setRodandoDado(false);
+      setCaminando(false);
+      setAvisoFlotante('🔒 Saliste sin responder. Debes responder el reto de esta casilla antes de volver a lanzar el dado.');
+      return;
+    }
     setModalActivo(null);
     setRodandoDado(false);
     setCaminando(false);
     setAvisoFlotante('Reto cerrado. Lanza el dado astral para continuar tu viaje.');
-  }, []);
+  }, [modalActivo]);
 
   useModalEscape({
     isOpen: mostrarCodice,
@@ -366,7 +381,13 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
 
       setGuardandoBD(true);
       try {
-        await guardarProgresoHibrido(userId, resolvedLevelId, true, estrellasTotales);
+        await guardarProgresoHibrido(
+          userId,
+          resolvedLevelId,
+          true,
+          estrellasTotales,
+          useFuelStore.getState().fuel,
+        );
       } catch (error) {
         console.error('❌ Error al guardar progreso en Letralia:', error);
       } finally {
@@ -532,6 +553,23 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
   /* ── Lanzar el Dado ── */
   const handleLanzarDado = useCallback(() => {
     if (rodandoDado || caminando || eligiendoRama || modalActivo !== null || victoriaFinal) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). No puedes lanzar el dado hasta la recarga de las 6:00 AM.',
+        )
+    ) {
+      setAvisoFlotante('⛽ Sin combustible (0/25). El tanque se recarga a las 6:00 AM.');
+      return;
+    }
+    // Seguridad estricta: si cerró un reto sin responder, reabrirlo sin lanzar el dado
+    if (retoPendiente !== null) {
+      setAvisoFlotante('🔒 Responde primero el reto pendiente de esta casilla para poder lanzar el dado.');
+      setModalActivo(retoPendiente);
+      return;
+    }
     if (casillaActual?.id === 'start_5' && !ramaElegida) {
       setEligiendoRama(true);
       return;
@@ -541,7 +579,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
     setRodandoDado(true);
     playDiceRoll();
     setAvisoFlotante('Rodando el dado astral...');
-  }, [rodandoDado, caminando, eligiendoRama, modalActivo, victoriaFinal, casillaActual, ramaElegida]);
+  }, [rodandoDado, caminando, eligiendoRama, modalActivo, victoriaFinal, user?.id, retoPendiente, casillaActual, ramaElegida]);
 
   /* ── Cuando el Dado 3D termina de girar ── */
   const handleDadoCompletado = useCallback(() => {
@@ -701,6 +739,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
         }
       }
 
+      setRetoPendiente(null);
       if (res.exito && casillaActual) {
         setCompletadas((prev) => {
           const nuevo = new Set(prev);
@@ -745,25 +784,33 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
         return;
       }
 
-      // Si hubo desplazamiento extra por Tormenta Acústica (+1 o -1 casilla)
-      if (res.desplazamientoExtra && ramaElegida && casillaActual) {
-        const ruta = construirRuta(ramaElegida);
+      // Si hubo desplazamiento extra o fallo regular (retrocede 3 casillas)
+      const deltaMov =
+        res.desplazamientoExtra !== undefined
+          ? res.desplazamientoExtra
+          : !res.exito && !res.esBossFinal
+            ? -3
+            : 0;
+      if (deltaMov !== 0 && casillaActual) {
+        const ruta = ramaElegida ? construirRuta(ramaElegida) : CASILLAS_START;
         const idxActual = ruta.findIndex((c) => c.id === casillaActual.id);
-        const nuevoIdx = Math.max(0, Math.min(ruta.length - 1, idxActual + res.desplazamientoExtra));
-        if (nuevoIdx !== idxActual) {
-          const destinoExtra = ruta[nuevoIdx];
-          setAvisoFlotante(
-            res.desplazamientoExtra > 0
-              ? '¡Impulso de Escudo Astral! Avanzas +1 casilla extra.'
-              : 'La tormenta acústica te hizo retroceder 1 casilla.',
-          );
-          setTimeout(() => {
-            caminarSecuencia([destinoExtra], (ult) => {
-              if (ult.tipo === 'portal' && !nuevasSilabas[3]) {
-                activarRetoCasilla(ult, nuevasSilabas);
-              }
-            });
-          }, 320);
+        if (idxActual !== -1) {
+          const nuevoIdx = Math.max(0, Math.min(ruta.length - 1, idxActual + deltaMov));
+          if (nuevoIdx !== idxActual) {
+            const destinoExtra = ruta[nuevoIdx];
+            setAvisoFlotante(
+              deltaMov > 0
+                ? '¡Impulso de Escudo Astral! Avanzas +1 casilla extra.'
+                : 'Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.',
+            );
+            setTimeout(() => {
+              caminarSecuencia([destinoExtra], (ult) => {
+                if (ult.tipo === 'portal' && !nuevasSilabas[3]) {
+                  activarRetoCasilla(ult, nuevasSilabas);
+                }
+              });
+            }, 320);
+          }
         }
       }
     },
@@ -789,6 +836,16 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
 
   /* ── Reiniciar partida con nueva palabra llave ── */
   const handleNuevaPartida = useCallback(() => {
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). Podrás iniciar una nueva expedición a las 6:00 AM.',
+        )
+    ) {
+      return;
+    }
     setIndicePalabraLlave((i) => i + 1);
     setRamaElegida(null);
     setCasillaActual(null);
@@ -805,7 +862,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
     setVictoriaFinal(false);
     setModalActivo(null);
     setAvisoFlotante('¡Nueva expedición iniciada! Lanza el dado astral.');
-  }, []);
+  }, [user?.id]);
 
   const nombreTramoActual = useMemo(() => {
     if (!casillaActual || casillaActual.tramo === 'start') return 'Camino Principal Inicial';
@@ -874,8 +931,8 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
       ))}
       {/* ════════════════════ ÁREA PRINCIPAL DEL MAPA ASTRAL (IZQUIERDA/CENTRO) ════════════════════ */}
       <div className="relative flex-1 h-[62vh] lg:h-full overflow-hidden flex items-center justify-center">
-        {/* ── Botón Flotante Superior Izquierda: Volver al Mapa ── */}
-        <div className="absolute top-3.5 left-3.5 z-30 flex items-center">
+        {/* ── Botón Flotante Superior Izquierda: Volver al Mapa + Combustible ── */}
+        <div className="absolute top-3.5 left-3.5 z-30 flex items-center gap-2.5">
           <motion.button
             type="button"
             whileHover={{ scale: 1.04 }}
@@ -891,6 +948,7 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
             <span>←</span>
             <span className="hidden sm:inline">Mapa</span>
           </motion.button>
+          <FuelBadge compact />
         </div>
 
         {/* ── Cartel Central Superior "TURNO ↻" ── */}
@@ -1022,26 +1080,30 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
 
           {/* ── 1. CABECERA: LETRALIA — ARCHIVO ASTRAL ── */}
           <div className="relative text-center pt-0.5 pb-2.5 border-b-2 border-[#C4B5FD]/80">
-            <div className="absolute left-0 top-0">
-              <EasyReadingTogglePill compact />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-20 shrink-0">
+                <EasyReadingTogglePill compact />
+              </div>
+              <div className="min-w-0 flex-1 pointer-events-none">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none truncate"
+                  style={{
+                    color: '#EDE9FE',
+                    WebkitTextStroke: '1.5px #312E81',
+                    textShadow: '0 3px 0 #312E81, 0 5px 12px rgba(49, 46, 129, 0.32)',
+                    fontFamily: 'Georgia, "Times New Roman", serif',
+                  }}
+                >
+                  LETRALIA
+                </h1>
+                <p className="mt-1 text-[11px] font-black tracking-[0.22em] text-[#312E81] uppercase">
+                  ARCHIVO ASTRAL
+                </p>
+              </div>
+              <div className="relative z-20 shrink-0">
+                <SoundTogglePill />
+              </div>
             </div>
-            <div className="absolute right-0 top-0">
-              <SoundTogglePill />
-            </div>
-            <h1
-              className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
-              style={{
-                color: '#EDE9FE',
-                WebkitTextStroke: '1.5px #312E81',
-                textShadow: '0 3px 0 #312E81, 0 5px 12px rgba(49, 46, 129, 0.32)',
-                fontFamily: 'Georgia, "Times New Roman", serif',
-              }}
-            >
-              LETRALIA
-            </h1>
-            <p className="mt-1 text-[11px] font-black tracking-[0.24em] text-[#312E81] uppercase">
-              ARCHIVO ASTRAL
-            </p>
             <div
               className="mt-1.5 inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full text-[11px] font-extrabold text-[#1E1B4B]"
               style={{

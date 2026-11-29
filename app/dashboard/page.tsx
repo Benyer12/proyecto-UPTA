@@ -9,9 +9,11 @@ import { LiquidGlass } from '../../components/ui/glasscn/liquid-glass';
 import ThemeTogglePill from '../../components/ThemeTogglePill';
 import EasyReadingTogglePill from '../../components/EasyReadingTogglePill';
 import RoleAvatar from '../../components/RoleAvatar';
+import { FuelBadge } from '../../components/FuelBadge';
 import { DashboardSkeleton, OrbitalSpinner } from '../../components/ui/PanelSkeletons';
 import LottieAnimation from '../../components/ui/LottieAnimation';
 import { useAuthStore } from '../../lib/auth-store';
+import { useFuelStore } from '../../lib/fuel-store';
 import { useThemeStore } from '../../lib/theme-store';
 import { MOCK_PLANETS, MOCK_PROGRESS } from '../../lib/mock-data';
 import {
@@ -293,6 +295,7 @@ function StudentDashboardView({
           <div className="flex items-center gap-3 flex-wrap justify-end">
             <EasyReadingTogglePill showLabels />
             <ThemeTogglePill showLabels />
+            <FuelBadge showResetHint />
 
             <LiquidGlass
               blur={2}
@@ -315,17 +318,20 @@ function StudentDashboardView({
         </div>
       </LiquidGlass>
 
-      {/* 2. ENCABEZADO CENTRAL LIMPIO */}
-      <div className="text-center space-y-2 pt-1">
+      {/* 2. ENCABEZADO CENTRAL LIMPIO (PANEL DE PLANETAS + COMBUSTIBLE) */}
+      <div className="text-center space-y-2.5 pt-1">
         <div className="inline-flex items-center justify-center gap-2.5">
           <LottieAnimation preset="planet" size={38} />
           <h2 className="text-3xl sm:text-5xl font-black tracking-wide uppercase bg-gradient-to-b from-white via-[#BAE6FD] to-[#7DD3FC] bg-clip-text text-transparent">
             MAPAS ESTELARES
           </h2>
         </div>
-        <p className="text-sm sm:text-base text-white/75 font-medium">
-          Selecciona un planeta para comenzar tu misión
-        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <p className="text-sm sm:text-base text-white/75 font-medium">
+            Selecciona un planeta para comenzar tu misión
+          </p>
+          <FuelBadge compact />
+        </div>
       </div>
 
       {/* 3. TARJETAS DE LOS 3 PLANETAS (PLANETAS COMO PROTAGONISTAS CON ESCENARIO LUMINOSO) */}
@@ -470,6 +476,18 @@ function StudentDashboardView({
                                       <Link
                                         key={level.id}
                                         href={`/juego/${planet.id}/${level.id}`}
+                                        onClick={(e) => {
+                                          if (
+                                            !useFuelStore
+                                              .getState()
+                                              .ensureFuelForAction(
+                                                user.id,
+                                                'Te quedaste sin combustible (0/25). Podrás entrar al nivel cuando el tanque se recargue a las 6:00 AM.',
+                                              )
+                                          ) {
+                                            e.preventDefault();
+                                          }
+                                        }}
                                         className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors hover:bg-white/[0.12]"
                                         style={
                                           state === 'completed'

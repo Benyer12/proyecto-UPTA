@@ -264,11 +264,13 @@ export default function PacmanArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -282,6 +284,13 @@ export default function PacmanArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [activeArrow, setActiveArrow] = useState<Dir | null>(null);
+  const arrowRefs = useRef<Record<Dir, HTMLButtonElement | null>>({
+    UP: null,
+    DOWN: null,
+    LEFT: null,
+    RIGHT: null,
+  });
 
   const initialSpawns = findSpawns(Date.now(), 1);
   const gridRef = useRef<string[][]>(buildMazeGrid(1));
@@ -313,6 +322,8 @@ export default function PacmanArcadeGame({
   const lastFrightUiRef = useRef(0);
   const mazeCacheRef = useRef<{ level: number; dpr: number; canvas: HTMLCanvasElement } | null>(null);
   const onFinishRef = useRef(onGameFinished);
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
   onFinishRef.current = onGameFinished;
 
   useEffect(() => {
@@ -558,6 +569,10 @@ export default function PacmanArcadeGame({
   }, []);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     levelRef.current = 1;
     gridRef.current = buildMazeGrid(1);
     resetPositions();
@@ -584,6 +599,8 @@ export default function PacmanArcadeGame({
 
   const setDesiredDirection = useCallback(
     (dir: Dir) => {
+      setActiveArrow(dir);
+      arrowRefs.current[dir]?.focus({ preventScroll: true });
       if (status === 'idle') {
         startNewGame();
       }
@@ -1123,31 +1140,59 @@ export default function PacmanArcadeGame({
               <div className="grid grid-cols-3 gap-2 max-w-[180px] mx-auto">
                 <div />
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.UP = el;
+                  }}
                   type="button"
                   onClick={() => setDesiredDirection('UP')}
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'UP'
+                      ? 'border-[#FACC15] bg-[#FACC15]/25 text-[#FACC15] ring-2 ring-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   ↑
                 </button>
                 <div />
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.LEFT = el;
+                  }}
                   type="button"
                   onClick={() => setDesiredDirection('LEFT')}
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'LEFT'
+                      ? 'border-[#FACC15] bg-[#FACC15]/25 text-[#FACC15] ring-2 ring-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   ←
                 </button>
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.DOWN = el;
+                  }}
                   type="button"
                   onClick={() => setDesiredDirection('DOWN')}
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'DOWN'
+                      ? 'border-[#FACC15] bg-[#FACC15]/25 text-[#FACC15] ring-2 ring-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   ↓
                 </button>
                 <button
+                  ref={(el) => {
+                    arrowRefs.current.RIGHT = el;
+                  }}
                   type="button"
                   onClick={() => setDesiredDirection('RIGHT')}
-                  className="h-12 rounded-xl border border-white/15 bg-white/[0.08] hover:bg-white/20 text-white font-bold text-lg cursor-pointer"
+                  className={`h-12 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                    activeArrow === 'RIGHT'
+                      ? 'border-[#FACC15] bg-[#FACC15]/25 text-[#FACC15] ring-2 ring-[#FACC15]/80 shadow-[0_0_16px_rgba(250,204,21,0.5)] scale-95'
+                      : 'border-white/15 bg-white/[0.08] hover:bg-white/20 text-white'
+                  }`}
                 >
                   →
                 </button>

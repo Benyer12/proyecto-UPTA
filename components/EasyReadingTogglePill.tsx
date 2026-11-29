@@ -111,7 +111,7 @@ export default function EasyReadingTogglePill({
         title={easyReading ? READING_LABELS.titleOn : READING_LABELS.titleOff}
         data-active-pill={easyReading ? 'true' : undefined}
         data-keep-compact="true"
-        className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-full transition-colors cursor-pointer ${
+        className={`relative h-[34px] inline-flex items-center justify-center gap-1.5 rounded-full transition-colors cursor-pointer ${
           showText ? 'px-3 text-xs font-semibold whitespace-nowrap' : 'w-[34px]'
         } ${
           easyReading
@@ -121,12 +121,21 @@ export default function EasyReadingTogglePill({
       >
         <EasyReadingIcon className="w-4 h-4 shrink-0" />
         {showText && <span>{labelText}</span>}
-        <span
-          aria-hidden="true"
-          className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
-            easyReading ? 'bg-emerald-500' : 'bg-white/30'
-          }`}
-        />
+        {showText ? (
+          <span
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full shrink-0 transition-colors ${
+              easyReading ? 'bg-emerald-500' : 'bg-white/30'
+            }`}
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full transition-colors ${
+              easyReading ? 'bg-emerald-500' : 'bg-white/35'
+            }`}
+          />
+        )}
       </button>
     </LiquidGlass>
   );

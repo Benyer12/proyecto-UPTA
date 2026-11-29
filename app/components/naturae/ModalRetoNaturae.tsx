@@ -11,6 +11,8 @@ import { HINT_SHORTCUT_LABELS } from '../../../lib/config/modal-safety-config';
 import { useModalEscape } from '../../../lib/hooks/useModalEscape';
 import { useHintShortcut } from '../../../lib/hooks/useHintShortcut';
 import BotonSalidaMinijuego from '../shared-game/BotonSalidaMinijuego';
+import { FuelBadge } from '../../../components/FuelBadge';
+import AsistenteVozBoton from '../../../components/AsistenteVozBoton';
 import { ArbustoFondoNaturae, HojasPrimerPlanoNaturae } from './MarcoArbustoNaturae';
 
 interface ModalRetoNaturaeProps {
@@ -201,13 +203,14 @@ export default function ModalRetoNaturae({
   }, []);
 
   const handleSalidaSegura = useCallback(() => {
+    if (esJefeFinal) return;
     detenerAudio();
     onSafeExit();
-  }, [detenerAudio, onSafeExit]);
+  }, [esJefeFinal, detenerAudio, onSafeExit]);
 
-  // Atajos globales del proyecto v0.2.0: ESC para salir seguro y H para pista
+  // Atajos globales: ESC para salir seguro (bloqueado en Jefe Final) y H para pista
   useModalEscape({
-    isOpen: true,
+    isOpen: !esJefeFinal,
     onEscape: handleSalidaSegura,
     priority: 'modal',
   });
@@ -404,8 +407,33 @@ export default function ModalRetoNaturae({
               </div>
             </div>
 
-            {/* Controles accesibles v0.2.0: Pista (H) y Salida Segura (ESC) */}
-            <div className="flex items-center gap-2 shrink-0">
+            {/* Controles accesibles: Combustible, Asistente de Voz, Pista (H) y Salida Segura (ESC) */}
+            <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+              <FuelBadge compact />
+              <AsistenteVozBoton
+                tema="naturae"
+                modo={
+                  estadoPregunta === 'correcta'
+                    ? 'correcta'
+                    : estadoPregunta === 'incorrecta'
+                      ? 'incorrecta'
+                      : esJefeFinal
+                        ? 'boss'
+                        : 'pregunta'
+                }
+                autoReadKey={`${pregunta.pregunta}-${estadoPregunta}`}
+                textoParaLeer={
+                  estadoPregunta !== 'esperando'
+                    ? `${estadoPregunta === 'correcta' ? 'Respuesta correcta.' : 'Respuesta incorrecta.'} ${
+                        pregunta.explicacionBreve ||
+                        `La respuesta correcta es ${pregunta.opciones[pregunta.correcta]}. ${pregunta.pista}`
+                      }`
+                    : `${esJefeFinal ? 'Reto final del Árbol de la Vida.' : `Desafío de ciencias, ${pregunta.tema}.`} ${pregunta.pregunta}. Las opciones son: ${pregunta.opciones.map((o, i) => `Opción ${i + 1}: ${o}`).join('. ')}.${mostrarPista ? ` Pista: ${pregunta.pista}` : ''}`
+                }
+                opcionesVoz={pregunta.opciones}
+                onSeleccionarPorVoz={(idx) => onElegirOpcion(idx)}
+                disabledVozInput={estadoPregunta !== 'esperando'}
+              />
               <button
                 type="button"
                 onClick={() => setMostrarPista((prev) => !prev)}
@@ -439,7 +467,14 @@ export default function ModalRetoNaturae({
                   {HINT_SHORTCUT_LABELS.shortcutHint}
                 </kbd>
               </button>
-              <BotonSalidaMinijuego onSafeExit={handleSalidaSegura} />
+              {!esJefeFinal ? (
+                <BotonSalidaMinijuego onSafeExit={handleSalidaSegura} />
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-100 border border-amber-300/40 bg-amber-950/50">
+                  <span>🔒</span>
+                  <span>Combate Final</span>
+                </span>
+              )}
             </div>
           </div>
 
@@ -712,7 +747,7 @@ export default function ModalRetoNaturae({
                   >
                     {estadoPregunta === 'correcta'
                       ? '¡Descubrimiento completado! +1 ★'
-                      : `¡Buen intento! Respuesta correcta: ${pregunta.opciones[pregunta.correcta]}`}
+                      : `¡Buen intento! (-1 combustible) Respuesta correcta: ${pregunta.opciones[pregunta.correcta]}`}
                   </p>
                 </div>
 

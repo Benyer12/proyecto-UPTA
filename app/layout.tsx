@@ -6,6 +6,7 @@ import FondoWrapper from './FondoWrapper';
 import { Outfit, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import Header from '../components/Header';
+import { FuelGlobalGuard } from '../components/FuelBadge';
 import MotionProvider from './components/MotionProvider';
 
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-sans' });
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <div className="scroll-progress-bar" aria-hidden="true" />
           <FondoWrapper />
           <PowerSyncInitializer />
+          <FuelGlobalGuard />
           <Header />
           <main className="pt-20">{children}</main>
         </MotionProvider>

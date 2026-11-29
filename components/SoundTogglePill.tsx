@@ -4,7 +4,6 @@ import { useEffect } from 'react';
 import { useSoundStore } from '../lib/sound-store';
 import { playSoundEnabledChime } from '../lib/sound-engine';
 import { LiquidGlass } from './ui/glasscn/liquid-glass';
-import LottieAnimation from './ui/LottieAnimation';
 
 function VolumeOnIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -90,7 +89,7 @@ export default function SoundTogglePill({
         aria-pressed={!muted}
         aria-label={muted ? 'Activar sonidos del juego' : 'Silenciar sonidos del juego'}
         title={muted ? 'Sonido silenciado (clic para activar)' : 'Sonido activado (clic para silenciar)'}
-        className={`min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer ${
+        className={`h-[34px] inline-flex items-center justify-center gap-1.5 rounded-full transition-all cursor-pointer ${
           showLabels ? 'px-3 text-xs font-semibold' : 'w-[34px]'
         } ${
           muted
@@ -101,7 +100,7 @@ export default function SoundTogglePill({
         {muted ? (
           <VolumeMutedIcon className="w-4 h-4 shrink-0" />
         ) : (
-          <LottieAnimation preset="sound" size={18} />
+          <VolumeOnIcon className="w-4 h-4 shrink-0" />
         )}
         {showLabels && <span>{muted ? 'Silencio' : 'Sonido'}</span>}
       </button>

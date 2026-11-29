@@ -15,11 +15,13 @@ export default function PongArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -30,6 +32,11 @@ export default function PongArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [activeArrow, setActiveArrow] = useState<'UP' | 'DOWN' | null>(null);
+  const arrowRefs = useRef<Record<'UP' | 'DOWN', HTMLButtonElement | null>>({
+    UP: null,
+    DOWN: null,
+  });
 
   const playerYRef = useRef(H / 2 - PADDLE_H / 2);
   const cpuYRef = useRef(H / 2 - PADDLE_H / 2);
@@ -44,6 +51,8 @@ export default function PongArcadeGame({
   const reportedRef = useRef(false);
   const onFinishRef = useRef(onGameFinished);
   onFinishRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   useEffect(() => {
     setBestScore((prev) => Math.max(prev, initialBestScore));
@@ -115,6 +124,10 @@ export default function PongArcadeGame({
   }, [draw]);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     playerYRef.current = H / 2 - PADDLE_H / 2;
     cpuYRef.current = H / 2 - PADDLE_H / 2;
     pGoalsRef.current = 0;
@@ -135,9 +148,17 @@ export default function PongArcadeGame({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if (k === 'arrowup' || k === 'arrowdown') e.preventDefault();
-      if (k === 'arrowup' || k === 'w') keysRef.current.up = true;
-      if (k === 'arrowdown' || k === 's') keysRef.current.down = true;
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+      if (k === 'arrowup' || k === 'w') {
+        keysRef.current.up = true;
+        setActiveArrow('UP');
+        arrowRefs.current.UP?.focus({ preventScroll: true });
+      }
+      if (k === 'arrowdown' || k === 's') {
+        keysRef.current.down = true;
+        setActiveArrow('DOWN');
+        arrowRefs.current.DOWN?.focus({ preventScroll: true });
+      }
     };
     const up = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -365,6 +386,59 @@ export default function PongArcadeGame({
               </div>
             )}
           </ArcadeScreenFrame>
+        </div>
+
+        <div className="flex items-center justify-center gap-4">
+          <button
+            ref={(el) => {
+              arrowRefs.current.UP = el;
+            }}
+            type="button"
+            aria-label="Subir paleta"
+            onMouseDown={() => {
+              keysRef.current.up = true;
+              setActiveArrow('UP');
+            }}
+            onMouseUp={() => (keysRef.current.up = false)}
+            onMouseLeave={() => (keysRef.current.up = false)}
+            onTouchStart={() => {
+              keysRef.current.up = true;
+              setActiveArrow('UP');
+            }}
+            onTouchEnd={() => (keysRef.current.up = false)}
+            className={`h-12 w-20 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+              activeArrow === 'UP'
+                ? 'border-[#93C5FD] bg-[#93C5FD]/25 text-[#DBEAFE] ring-2 ring-[#93C5FD]/80 shadow-[0_0_16px_rgba(147,197,253,0.5)] scale-95'
+                : 'border-white/15 bg-white/[0.08] text-white'
+            }`}
+          >
+            ↑
+          </button>
+          <button
+            ref={(el) => {
+              arrowRefs.current.DOWN = el;
+            }}
+            type="button"
+            aria-label="Bajar paleta"
+            onMouseDown={() => {
+              keysRef.current.down = true;
+              setActiveArrow('DOWN');
+            }}
+            onMouseUp={() => (keysRef.current.down = false)}
+            onMouseLeave={() => (keysRef.current.down = false)}
+            onTouchStart={() => {
+              keysRef.current.down = true;
+              setActiveArrow('DOWN');
+            }}
+            onTouchEnd={() => (keysRef.current.down = false)}
+            className={`h-12 w-20 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+              activeArrow === 'DOWN'
+                ? 'border-[#93C5FD] bg-[#93C5FD]/25 text-[#DBEAFE] ring-2 ring-[#93C5FD]/80 shadow-[0_0_16px_rgba(147,197,253,0.5)] scale-95'
+                : 'border-white/15 bg-white/[0.08] text-white'
+            }`}
+          >
+            ↓
+          </button>
         </div>
       </div>
     </LiquidGlass>

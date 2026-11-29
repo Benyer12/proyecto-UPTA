@@ -4,7 +4,9 @@ import { type CSSProperties, useState, useCallback, useRef, useEffect, useMemo }
 import { useParams, useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore } from '../../lib/auth-store';
+import { useFuelStore } from '../../lib/fuel-store';
 import { useSettingsStore } from '../../lib/settings-store';
+import { FuelBadge } from '../../components/FuelBadge';
 import {
   guardarProgresoHibrido,
   hayConexionInternet,
@@ -348,7 +350,21 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     };
   }, []);
 
+  const [retoPendientePos, setRetoPendientePos] = useState<number | null>(null);
+
   const handleSalirModalSeguro = useCallback(() => {
+    // Seguridad estricta: prohibido cerrar el Jefe Final con Esc o Salir
+    if (bossBattleActive) return;
+
+    const salioSinResponder =
+      (question !== null && qStatus === 'idle') ||
+      (specialSequence.length > 0 && specialStatus === 'idle') ||
+      (trapAsteroids.length > 0 && trapStatus === 'idle');
+    const salioConError =
+      qStatus === 'incorrect' ||
+      specialStatus === 'incorrect' ||
+      trapStatus === 'incorrect';
+
     if (moveIntervalRef.current) {
       clearInterval(moveIntervalRef.current);
       moveIntervalRef.current = null;
@@ -367,13 +383,19 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     setTrapCondition(null);
     setTrapSelected(null);
     setTrapStatus('idle');
-    setBossBattleActive(false);
-    setBossSelectedOpt(null);
-    setBossStatus('idle');
     setRolling(false);
     setCaminando(false);
-    setAvisoFlotante('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
-  }, []);
+
+    if (salioSinResponder) {
+      setRetoPendientePos(pos);
+      setAvisoFlotante('🔒 Saliste sin responder. Debes responder el reto de esta casilla antes de volver a lanzar el dado.');
+    } else if (salioConError && pos > 0) {
+      setPos((p) => Math.max(0, p - 3));
+      setAvisoFlotante('Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.');
+    } else {
+      setAvisoFlotante('Reto cerrado. Lanza el dado cuántico cuando quieras continuar.');
+    }
+  }, [bossBattleActive, question, qStatus, specialSequence.length, specialStatus, trapAsteroids.length, trapStatus, pos]);
 
   useModalEscape({
     isOpen: mostrarGuia,
@@ -401,7 +423,13 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
 
       setGuardandoBD(true);
       try {
-        await guardarProgresoHibrido(userId, levelId, true, estrellasTotales);
+        await guardarProgresoHibrido(
+          userId,
+          levelId,
+          true,
+          estrellasTotales,
+          useFuelStore.getState().fuel,
+        );
       } catch (error) {
         console.error('❌ Error guardando el progreso:', error);
       } finally {
@@ -617,6 +645,23 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
   /* ── Lanzar el Dado 3D Cuántico ── */
   const handleIniciarSalto = useCallback(() => {
     if (rolling || caminando || modalAbierto) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). No puedes lanzar el dado hasta la recarga de las 6:00 AM.',
+        )
+    ) {
+      setAvisoFlotante('⛽ Sin combustible (0/25). Recarga automática a las 6:00 AM.');
+      return;
+    }
+    // Seguridad estricta: si cerró una pregunta sin responder, reabrir el reto pendiente sin lanzar el dado
+    if (retoPendientePos !== null) {
+      setAvisoFlotante('🔒 Responde primero el reto pendiente de esta casilla para poder lanzar el dado.');
+      activarEventoCasilla(retoPendientePos);
+      return;
+    }
     if (pos >= TOTAL - 1) {
       startBossBattle();
       return;
@@ -626,7 +671,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     setRolling(true);
     playDiceRoll();
     setAvisoFlotante('Calculando vector de salto cuántico...');
-  }, [rolling, caminando, modalAbierto, pos, startBossBattle]);
+  }, [rolling, caminando, modalAbierto, user?.id, retoPendientePos, activarEventoCasilla, pos, startBossBattle]);
 
   const handleRollComplete = useCallback(() => {
     setRolling(false);
@@ -664,6 +709,10 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
             setTimeout(() => startBossBattle(), 400);
           }
         });
+      } else if (pos > 0) {
+        const destinoRetroceso = Math.max(0, pos - 3);
+        setAvisoFlotante('Secuencia incorrecta (-1 combustible). Retrocedes 3 casillas.');
+        moverPasoAPaso(pos, destinoRetroceso, () => {});
       }
       return;
     }
@@ -675,6 +724,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
 
     const ordenada = [...specialSequence].sort((a, b) => a - b);
     const esCorrecta = specialSelection.every((val, i) => val === ordenada[i]);
+    setRetoPendientePos(null);
     registrarDesempenoRegular(esCorrecta);
 
     if (esCorrecta) {
@@ -683,6 +733,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
       playCorrect();
     } else {
       setSpecialStatus('incorrect');
+      useFuelStore.getState().consumeFuel(user?.id, 1, 'numerix-secuencia-error');
       playIncorrect();
     }
   }, [
@@ -690,6 +741,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     specialSelection,
     specialSequence,
     pos,
+    user?.id,
     moverPasoAPaso,
     desbloquearNucleoPorPosicion,
     startBossBattle,
@@ -700,14 +752,21 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
   const handleConfirmarPregunta = useCallback(() => {
     if (!question) return;
     if (qStatus !== 'idle') {
+      const fueError = qStatus === 'incorrect';
       setQuestion(null);
       setQStatus('idle');
       setSelectedOpt(null);
+      if (fueError && pos > 0) {
+        const destinoRetroceso = Math.max(0, pos - 3);
+        setAvisoFlotante('Respuesta incorrecta (-1 combustible). Retrocedes 3 casillas.');
+        moverPasoAPaso(pos, destinoRetroceso, () => {});
+      }
       return;
     }
     if (selectedOpt === null) return;
 
     const esCorrecta = selectedOpt === question.indiceRespuestaCorrecta;
+    setRetoPendientePos(null);
     registrarDesempenoRegular(esCorrecta);
 
     if (esCorrecta) {
@@ -717,10 +776,11 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
       setAvisoFlotante('¡Cálculo verificado! Precisión cuántica actualizada.');
     } else {
       setQStatus('incorrect');
+      useFuelStore.getState().consumeFuel(user?.id, 1, 'numerix-pregunta-error');
       playIncorrect();
-      setAvisoFlotante('Revisa la explicación del reactor y prepárate para el próximo salto.');
+      setAvisoFlotante('Respuesta incorrecta (-1 combustible). Retrocederás 3 casillas.');
     }
-  }, [question, qStatus, selectedOpt, pos, desbloquearNucleoPorPosicion, registrarDesempenoRegular]);
+  }, [question, qStatus, selectedOpt, pos, user?.id, moverPasoAPaso, desbloquearNucleoPorPosicion, registrarDesempenoRegular]);
 
   /* ── Interacción en Tarjeta 2 (Alerta de Impacto — Escudo Antimateria) ── */
   const handleDispararAsteroide = useCallback(
@@ -729,6 +789,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
       setTrapSelected(idx);
       const numero = trapAsteroids[idx];
       const esCorrecta = trapCondition.cumple(numero);
+      setRetoPendientePos(null);
       registrarDesempenoRegular(esCorrecta);
 
       if (esCorrecta) {
@@ -737,10 +798,11 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
         playCorrect();
       } else {
         setTrapStatus('incorrect');
+        useFuelStore.getState().consumeFuel(user?.id, 1, 'numerix-trampa-error');
         playIncorrect();
       }
     },
-    [trapStatus, trapCondition, trapAsteroids, pos, desbloquearNucleoPorPosicion, registrarDesempenoRegular],
+    [trapStatus, trapCondition, trapAsteroids, pos, user?.id, desbloquearNucleoPorPosicion, registrarDesempenoRegular],
   );
 
   const handleCerrarAlertaImpacto = useCallback(() => {
@@ -751,8 +813,8 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     setTrapStatus('idle');
 
     if (fallo) {
-      const destinoRetroceso = Math.max(0, pos - 2);
-      setAvisoFlotante('El impacto del asteroide te hizo retroceder 2 casillas.');
+      const destinoRetroceso = Math.max(0, pos - 3);
+      setAvisoFlotante('El impacto del asteroide te hizo retroceder 3 casillas (-1 combustible).');
       moverPasoAPaso(pos, destinoRetroceso, () => {});
     } else {
       setAvisoFlotante('¡Escudo antimateria intacto! Lanza el dado para continuar.');
@@ -803,6 +865,19 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     }
 
     if (bossStatus === 'incorrect') {
+      if (
+        !useFuelStore
+          .getState()
+          .ensureFuelForAction(
+            user?.id,
+            'Te quedaste sin combustible (0/25) durante el combate contra el Jefe Final. Recargará a las 6:00 AM.',
+          )
+      ) {
+        setBossBattleActive(false);
+        setBossStatus('idle');
+        setBossSelectedOpt(null);
+        return;
+      }
       const retoIA = colaBossIARef.current.shift();
       const nuevoReto = retoIA ?? getRandomRetoBoss(usadosBossRef.current);
       usadosBossRef.current.add(nuevoReto.id);
@@ -814,12 +889,24 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     }
 
     if (bossSelectedOpt === null) return;
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). No puedes continuar el combate hasta las 6:00 AM.',
+        )
+    ) {
+      setBossBattleActive(false);
+      return;
+    }
     if (bossSelectedOpt === bossReto.indiceCorrecto) {
       setBossStatus('correct');
       playCorrect();
       pedirSiguienteBossIA(nivelIA);
     } else {
       setBossStatus('incorrect');
+      useFuelStore.getState().consumeFuel(user?.id, 1, 'numerix-boss-error');
       playIncorrect();
       pedirSiguienteBossIA(nivelIA);
     }
@@ -828,6 +915,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     bossPhase,
     bossSelectedOpt,
     bossReto,
+    user?.id,
     guardarProgresoEnSupabase,
     aciertos,
     totalPreguntas,
@@ -845,6 +933,16 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
   const isEco = useSettingsStore((s) => s.designMode === 'eco');
 
   const handleRestart = useCallback(() => {
+    if (
+      !useFuelStore
+        .getState()
+        .ensureFuelForAction(
+          user?.id,
+          'Te quedaste sin combustible (0/25). Podrás reiniciar la misión a las 6:00 AM.',
+        )
+    ) {
+      return;
+    }
     setPos(0);
     setAciertos(0);
     setTotalPreguntas(0);
@@ -858,7 +956,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
     usadasRef.current.clear();
     usadosBossRef.current.clear();
     setAvisoFlotante('¡Nueva misión en Numérix! Lanza el dado cuántico para avanzar.');
-  }, []);
+  }, [user?.id]);
 
   return (
     <div
@@ -910,8 +1008,8 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
       ))}
       {/* ════════════════════ ESCENARIO PRINCIPAL: MONTAÑA CUÁNTICA (IZQUIERDA / CENTRO) ════════════════════ */}
       <div className="relative flex-1 h-[62vh] lg:h-full overflow-hidden flex items-center justify-center">
-        {/* ── Arriba a la Izquierda: Botón Cápsula Liquid Glass "← Mapa" ── */}
-        <div className="absolute top-3.5 left-4 z-30 flex items-center">
+        {/* ── Arriba a la Izquierda: Botón Cápsula Liquid Glass "← Mapa" + Combustible ── */}
+        <div className="absolute top-3.5 left-4 z-30 flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => router.push('/dashboard')}
@@ -920,6 +1018,7 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
             <span className="text-[#38BDF8]">←</span>
             <span>Mapa</span>
           </button>
+          <FuelBadge compact />
         </div>
 
         {/* ── Arriba al Centro: Píldora Cristal Líquido "⚡ SALTO CUÁNTICO ✦" ── */}
@@ -997,27 +1096,31 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
         >
           {/* ── 1. CABECERA: NUMÉRIX — TABLERO CUÁNTICO ── */}
           <div className="relative text-center pt-0.5 pb-3 border-b border-sky-300/15">
-            <div className="absolute left-0 top-0">
-              <EasyReadingTogglePill compact />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-20 shrink-0">
+                <EasyReadingTogglePill compact />
+              </div>
+              <div className="min-w-0 flex-1 pointer-events-none">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none truncate"
+                  style={{
+                    background: 'linear-gradient(135deg, #FFFFFF 0%, #7DD3FC 48%, #00F5FF 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    filter: 'drop-shadow(0 0 16px rgba(0, 245, 255, 0.38))',
+                    fontFamily: "'Orbitron', sans-serif",
+                  }}
+                >
+                  NUMÉRIX
+                </h1>
+                <p className="mt-1.5 text-[10px] font-bold tracking-[0.22em] text-[#7DD3FC] uppercase">
+                  TABLERO CUÁNTICO
+                </p>
+              </div>
+              <div className="relative z-20 shrink-0">
+                <SoundTogglePill />
+              </div>
             </div>
-            <div className="absolute right-0 top-0">
-              <SoundTogglePill />
-            </div>
-            <h1
-              className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
-              style={{
-                background: 'linear-gradient(135deg, #FFFFFF 0%, #7DD3FC 48%, #00F5FF 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                filter: 'drop-shadow(0 0 16px rgba(0, 245, 255, 0.38))',
-                fontFamily: "'Orbitron', sans-serif",
-              }}
-            >
-              NUMÉRIX
-            </h1>
-            <p className="mt-1.5 text-[10px] font-bold tracking-[0.26em] text-[#7DD3FC] uppercase">
-              TABLERO CUÁNTICO
-            </p>
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#00F5FF]/40 bg-[#03203A]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#67E8F9]">
               <span>Tutor IA · {etiquetaNivelIA}</span>
             </div>

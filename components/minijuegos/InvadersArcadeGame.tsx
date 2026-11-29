@@ -214,11 +214,13 @@ export default function InvadersArcadeGame({
   initialBestScore = 0,
   initialAttempts = 0,
   onGameFinished,
+  onConsumeFuelAttempt,
   onBack,
 }: {
   initialBestScore?: number;
   initialAttempts?: number;
   onGameFinished?: (result: ResultadoPartidaInput) => void;
+  onConsumeFuelAttempt?: () => boolean;
   onBack: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -231,6 +233,12 @@ export default function InvadersArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [activeArrow, setActiveArrow] = useState<'LEFT' | 'RIGHT' | 'FIRE' | null>(null);
+  const arrowRefs = useRef<Record<'LEFT' | 'RIGHT' | 'FIRE', HTMLButtonElement | null>>({
+    LEFT: null,
+    RIGHT: null,
+    FIRE: null,
+  });
 
   const shipXRef = useRef(W / 2 - SHIP_W / 2);
   const keysRef = useRef({ left: false, right: false, fire: false });
@@ -253,6 +261,8 @@ export default function InvadersArcadeGame({
   const reportedRef = useRef(false);
   const onFinishRef = useRef(onGameFinished);
   onFinishRef.current = onGameFinished;
+  const onConsumeFuelRef = useRef(onConsumeFuelAttempt);
+  onConsumeFuelRef.current = onConsumeFuelAttempt;
 
   useEffect(() => {
     setBestScore((prev) => Math.max(prev, initialBestScore));
@@ -403,6 +413,10 @@ export default function InvadersArcadeGame({
   }, []);
 
   const startNewGame = useCallback(() => {
+    if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     shipXRef.current = W / 2 - SHIP_W / 2;
     aliensRef.current = buildWave(1);
     alienDirRef.current = 1;
@@ -447,10 +461,22 @@ export default function InvadersArcadeGame({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if (['arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
-      if (k === 'arrowleft' || k === 'a') keysRef.current.left = true;
-      if (k === 'arrowright' || k === 'd') keysRef.current.right = true;
-      if (k === ' ' || k === 'arrowup' || k === 'w') keysRef.current.fire = true;
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
+      if (k === 'arrowleft' || k === 'a') {
+        keysRef.current.left = true;
+        setActiveArrow('LEFT');
+        arrowRefs.current.LEFT?.focus({ preventScroll: true });
+      }
+      if (k === 'arrowright' || k === 'd') {
+        keysRef.current.right = true;
+        setActiveArrow('RIGHT');
+        arrowRefs.current.RIGHT?.focus({ preventScroll: true });
+      }
+      if (k === ' ' || k === 'arrowup' || k === 'w') {
+        keysRef.current.fire = true;
+        setActiveArrow('FIRE');
+        arrowRefs.current.FIRE?.focus({ preventScroll: true });
+      }
     };
     const up = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
@@ -729,31 +755,67 @@ export default function InvadersArcadeGame({
 
           <div className="flex items-center gap-3">
             <button
+              ref={(el) => {
+                arrowRefs.current.LEFT = el;
+              }}
               type="button"
-              onMouseDown={() => (keysRef.current.left = true)}
+              onMouseDown={() => {
+                keysRef.current.left = true;
+                setActiveArrow('LEFT');
+              }}
               onMouseUp={() => (keysRef.current.left = false)}
               onMouseLeave={() => (keysRef.current.left = false)}
-              onTouchStart={() => (keysRef.current.left = true)}
+              onTouchStart={() => {
+                keysRef.current.left = true;
+                setActiveArrow('LEFT');
+              }}
               onTouchEnd={() => (keysRef.current.left = false)}
-              className="h-12 w-16 rounded-xl border border-white/15 bg-white/[0.08] text-white font-bold text-lg cursor-pointer"
+              className={`h-12 w-16 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'LEFT'
+                  ? 'border-[#6EE7B7] bg-[#6EE7B7]/25 text-[#6EE7B7] ring-2 ring-[#6EE7B7]/80 shadow-[0_0_16px_rgba(110,231,183,0.5)] scale-95'
+                  : 'border-white/15 bg-white/[0.08] text-white'
+              }`}
             >
               ←
             </button>
             <button
+              ref={(el) => {
+                arrowRefs.current.FIRE = el;
+              }}
               type="button"
-              onClick={fireLaser}
-              className="h-12 px-6 rounded-xl border border-[#6EE7B7]/40 bg-[#6EE7B7]/15 text-[#6EE7B7] font-bold text-xs uppercase tracking-wider cursor-pointer"
+              onClick={() => {
+                setActiveArrow('FIRE');
+                fireLaser();
+              }}
+              className={`h-12 px-6 rounded-xl border font-bold text-xs uppercase tracking-wider cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'FIRE'
+                  ? 'border-[#6EE7B7] bg-[#6EE7B7]/30 text-white ring-2 ring-[#6EE7B7]/80 shadow-[0_0_16px_rgba(110,231,183,0.5)] scale-95'
+                  : 'border-[#6EE7B7]/40 bg-[#6EE7B7]/15 text-[#6EE7B7]'
+              }`}
             >
               Disparar
             </button>
             <button
+              ref={(el) => {
+                arrowRefs.current.RIGHT = el;
+              }}
               type="button"
-              onMouseDown={() => (keysRef.current.right = true)}
+              onMouseDown={() => {
+                keysRef.current.right = true;
+                setActiveArrow('RIGHT');
+              }}
               onMouseUp={() => (keysRef.current.right = false)}
               onMouseLeave={() => (keysRef.current.right = false)}
-              onTouchStart={() => (keysRef.current.right = true)}
+              onTouchStart={() => {
+                keysRef.current.right = true;
+                setActiveArrow('RIGHT');
+              }}
               onTouchEnd={() => (keysRef.current.right = false)}
-              className="h-12 w-16 rounded-xl border border-white/15 bg-white/[0.08] text-white font-bold text-lg cursor-pointer"
+              className={`h-12 w-16 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+                activeArrow === 'RIGHT'
+                  ? 'border-[#6EE7B7] bg-[#6EE7B7]/25 text-[#6EE7B7] ring-2 ring-[#6EE7B7]/80 shadow-[0_0_16px_rgba(110,231,183,0.5)] scale-95'
+                  : 'border-white/15 bg-white/[0.08] text-white'
+              }`}
             >
               →
             </button>

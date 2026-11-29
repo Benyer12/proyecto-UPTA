@@ -21,6 +21,16 @@ const FACE_COLORS: Record<number, string> = {
   6: '#3B0764',
 };
 
+// Ángulo exacto de frente (0° / 90° / 180°) para que el dado aterrice completamente plano y derecho
+const FACE_ROTATIONS: Record<number, { rotateX: number; rotateY: number }> = {
+  1: { rotateX: 0, rotateY: 0 },
+  2: { rotateX: 0, rotateY: -90 },
+  3: { rotateX: -90, rotateY: 0 },
+  4: { rotateX: 90, rotateY: 0 },
+  5: { rotateX: 0, rotateY: 90 },
+  6: { rotateX: 0, rotateY: 180 },
+};
+
 const DICE_PIP_LAYOUTS: Record<number, number[][]> = {
   1: [[0.5, 0.5]],
   2: [[0.27, 0.27], [0.73, 0.73]],
@@ -55,18 +65,20 @@ function DiceFace({
 
   return (
     <div
-      className="relative flex items-center justify-center select-none overflow-hidden"
+      className="absolute flex items-center justify-center select-none overflow-hidden"
       style={{
         width: size,
         height: size,
-        borderRadius: size * 0.22,
+        borderRadius: size * 0.12,
         background: isLavender
           ? `radial-gradient(circle at 30% 25%, #ffffff 0%, ${color} 68%, ${borderColor ?? color}88 100%)`
           : `linear-gradient(145deg, rgba(45, 62, 128, 0.96) 0%, ${color} 52%, rgba(8, 13, 32, 0.98) 100%)`,
-        border: `2px solid ${borderColor ?? '#BFDBFE'}`,
+        border: `1.8px solid ${borderColor ?? '#BFDBFE'}`,
         boxShadow: isLavender
-          ? `inset 0 0 ${size * 0.16}px ${borderColor ?? color}55, 0 8px 20px rgba(15,23,42,0.3)`
-          : `inset 0 2px 3px rgba(255, 255, 255, 0.38), inset 0 -4px 10px rgba(3, 6, 20, 0.85), 0 8px 20px rgba(2, 6, 23, 0.55)`,
+          ? `inset 0 0 ${size * 0.14}px ${borderColor ?? color}55`
+          : `inset 0 2px 4px rgba(255, 255, 255, 0.38), inset 0 -4px 10px rgba(3, 6, 20, 0.85)`,
+        backfaceVisibility: 'hidden',
+        WebkitBackfaceVisibility: 'hidden',
       }}
     >
       {!isLavender && (
@@ -74,8 +86,8 @@ function DiceFace({
           className="absolute pointer-events-none"
           style={{
             inset: size * 0.08,
-            borderRadius: size * 0.15,
-            border: '1px solid rgba(191, 219, 254, 0.24)',
+            borderRadius: size * 0.08,
+            border: '1px solid rgba(191, 219, 254, 0.22)',
             background:
               'radial-gradient(circle at 30% 22%, rgba(226, 238, 255, 0.14) 0%, transparent 60%)',
           }}
@@ -130,71 +142,190 @@ export default function Dado3D({
   borderColor,
   pipColor,
 }: Dado3DProps) {
-  const [displayFace, setDisplayFace] = useState(result || 1);
-  const [angle, setAngle] = useState(0);
+  const initialFace = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
+  const [pose, setPose] = useState<{
+    x: number;
+    y: number;
+    z: number;
+    jumpY: number;
+    shadowScale: number;
+  }>(() => ({
+    x: initialFace.rotateX,
+    y: initialFace.rotateY,
+    z: 0,
+    jumpY: 0,
+    shadowScale: 1,
+  }));
+
+  const currentRotRef = useRef({ x: initialFace.rotateX, y: initialFace.rotateY, z: 0 });
   const isRollingRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
   const onRollCompleteRef = useRef(onRollComplete);
   onRollCompleteRef.current = onRollComplete;
 
+  const half = size / 2 - 0.5;
   const themed = Boolean(faceColor);
 
+  // Sincronizar cara visible cuando no está rodando
   useEffect(() => {
     if (!rolling && !isRollingRef.current) {
-      setDisplayFace(result || 1);
+      const target = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
+      currentRotRef.current = { x: target.rotateX, y: target.rotateY, z: 0 };
+      setPose({
+        x: target.rotateX,
+        y: target.rotateY,
+        z: 0,
+        jumpY: 0,
+        shadowScale: 1,
+      });
     }
   }, [result, rolling]);
 
+  // Animación 3D física con salto parabólico + rebote + sombra reactiva (requestAnimationFrame a 60fps)
   useEffect(() => {
-    if (rolling && !isRollingRef.current) {
-      isRollingRef.current = true;
-      // Giro 2D plano sobre su eje central (rotateZ): tamaño 100% constante de principio a fin, CERO zoom
-      setAngle((prev) => prev + 720);
+    if (!rolling || isRollingRef.current) return;
 
-      let step = 0;
-      const interval = setInterval(() => {
-        step++;
-        setDisplayFace(((step + result) % 6) + 1);
-      }, 115);
+    isRollingRef.current = true;
+    const targetFace = FACE_ROTATIONS[result] || FACE_ROTATIONS[1];
+    const start = { ...currentRotRef.current };
 
-      const timer = setTimeout(() => {
-        clearInterval(interval);
-        setDisplayFace(result || 1);
-        isRollingRef.current = false;
-        onRollCompleteRef.current?.();
-      }, 920);
+    const startXMod = ((start.x % 360) + 360) % 360;
+    const startYMod = ((start.y % 360) + 360) % 360;
+    const endX = start.x + (targetFace.rotateX - startXMod) + 1080;
+    const endY = start.y + (targetFace.rotateY - startYMod) + 720;
+    const endZ = start.z + 360;
 
-      return () => {
-        clearInterval(interval);
-        clearTimeout(timer);
-        isRollingRef.current = false;
+    const durationMs = 1080;
+    const startTime = performance.now();
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / durationMs);
+
+      // Ease-out cúbico para el giro 3D
+      const ease = 1 - Math.pow(1 - t, 3);
+
+      // Salto principal (0..0.78) + micro-rebote al aterrizar (0.78..1.0)
+      let jumpRatio = 0;
+      if (t < 0.78) {
+        jumpRatio = Math.sin((t / 0.78) * Math.PI);
+      } else {
+        const bt = (t - 0.78) / 0.22;
+        jumpRatio = Math.sin(bt * Math.PI) * 0.24;
+      }
+
+      const jumpY = -jumpRatio * size * 0.44;
+      const shadowScale = 1 - jumpRatio * 0.38;
+
+      const nextRot = {
+        x: start.x + (endX - start.x) * ease,
+        y: start.y + (endY - start.y) * ease,
+        z: start.z + (endZ - start.z) * ease,
       };
-    }
-  }, [rolling, result]);
+
+      currentRotRef.current = nextRot;
+      setPose({
+        ...nextRot,
+        jumpY,
+        shadowScale,
+      });
+
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        const finalClean = { x: targetFace.rotateX, y: targetFace.rotateY, z: 0 };
+        currentRotRef.current = finalClean;
+        setPose({
+          ...finalClean,
+          jumpY: 0,
+          shadowScale: 1,
+        });
+        isRollingRef.current = false;
+        rafRef.current = null;
+        onRollCompleteRef.current?.();
+      }
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      isRollingRef.current = false;
+    };
+  }, [rolling, result, size]);
+
+  const faceTransforms: Record<number, string> = {
+    1: `translateZ(${half}px)`,
+    2: `rotateY(90deg) translateZ(${half}px)`,
+    3: `rotateX(90deg) translateZ(${half}px)`,
+    4: `rotateX(-90deg) translateZ(${half}px)`,
+    5: `rotateY(-90deg) translateZ(${half}px)`,
+    6: `rotateY(180deg) translateZ(${half}px)`,
+  };
 
   return (
     <div
-      className="flex items-center justify-center"
+      className="relative flex items-center justify-center"
       style={{
         width: size,
         height: size,
+        perspective: `${size * 6.5}px`,
+        overflow: 'visible',
       }}
     >
+      {/* Sombra 3D reactiva en la base */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute rounded-full"
+        style={{
+          width: size * 0.82,
+          height: size * 0.22,
+          bottom: -size * 0.16,
+          left: '50%',
+          transform: `translateX(-50%) scale(${pose.shadowScale})`,
+          background: 'radial-gradient(ellipse at center, rgba(2, 6, 23, 0.58) 0%, transparent 72%)',
+          opacity: 0.45 + pose.shadowScale * 0.45,
+          filter: 'blur(3px)',
+        }}
+      />
+
+      {/* Cubo 3D con salto y giro en X, Y, Z */}
       <div
         style={{
           width: size,
           height: size,
-          transform: `rotate(${angle}deg)`,
-          transition: 'transform 0.82s cubic-bezier(0.22, 1, 0.36, 1)',
+          position: 'relative',
+          transformStyle: 'preserve-3d',
+          WebkitTransformStyle: 'preserve-3d',
+          transform: `translateY(${pose.jumpY}px) rotateX(${pose.x}deg) rotateY(${pose.y}deg) rotateZ(${pose.z}deg)`,
+          willChange: 'transform',
         }}
       >
-        <DiceFace
-          num={displayFace}
-          size={size}
-          color={faceColor ?? FACE_COLORS[displayFace]}
-          borderColor={borderColor}
-          pipColor={pipColor}
-          themed={themed}
-        />
+        {[1, 2, 3, 4, 5, 6].map((num) => (
+          <div
+            key={num}
+            style={{
+              width: size,
+              height: size,
+              transform: faceTransforms[num],
+              position: 'absolute',
+              backfaceVisibility: 'hidden',
+              WebkitBackfaceVisibility: 'hidden',
+            }}
+          >
+            <DiceFace
+              num={num}
+              size={size}
+              color={faceColor ?? FACE_COLORS[num]}
+              borderColor={borderColor}
+              pipColor={pipColor}
+              themed={themed}
+            />
+          </div>
+        ))}
       </div>
     </div>
   );

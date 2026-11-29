@@ -24,7 +24,7 @@ const ALLOWED_COLUMNS: Record<string, string[]> = {
   usuarios: ['nombre', 'usuario', 'correo', 'contrasena', 'role', 'status'],
   planetas: ['nombre', 'descripcion', 'total_niveles', 'materia', 'color', 'icono', 'orden'],
   niveles: ['planeta_id', 'numero_nivel', 'titulo', 'contenido', 'curso_nombre', 'nombre', 'descripcion', 'orden', 'es_jefe'],
-  progreso_usuario: ['usuario_id', 'nivel_id', 'completado', 'estrellas', 'ultima_sesion'],
+  progreso_usuario: ['usuario_id', 'nivel_id', 'completado', 'estrellas', 'ultima_sesion', 'combustible'],
   tutor_estudiantes: ['tutor_id', 'estudiante_id', 'fecha_asignacion'],
 };
 
