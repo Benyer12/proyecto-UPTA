@@ -1080,26 +1080,30 @@ export default function TableroLetralia({ onPositionChange }: TableroLetraliaPro
 
           {/* ── 1. CABECERA: LETRALIA — ARCHIVO ASTRAL ── */}
           <div className="relative text-center pt-0.5 pb-2.5 border-b-2 border-[#C4B5FD]/80">
-            <div className="absolute left-0 top-0">
-              <EasyReadingTogglePill compact />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-20 shrink-0">
+                <EasyReadingTogglePill compact />
+              </div>
+              <div className="min-w-0 flex-1 pointer-events-none">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none truncate"
+                  style={{
+                    color: '#EDE9FE',
+                    WebkitTextStroke: '1.5px #312E81',
+                    textShadow: '0 3px 0 #312E81, 0 5px 12px rgba(49, 46, 129, 0.32)',
+                    fontFamily: 'Georgia, "Times New Roman", serif',
+                  }}
+                >
+                  LETRALIA
+                </h1>
+                <p className="mt-1 text-[11px] font-black tracking-[0.22em] text-[#312E81] uppercase">
+                  ARCHIVO ASTRAL
+                </p>
+              </div>
+              <div className="relative z-20 shrink-0">
+                <SoundTogglePill />
+              </div>
             </div>
-            <div className="absolute right-0 top-0">
-              <SoundTogglePill />
-            </div>
-            <h1
-              className="px-11 text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
-              style={{
-                color: '#EDE9FE',
-                WebkitTextStroke: '1.5px #312E81',
-                textShadow: '0 3px 0 #312E81, 0 5px 12px rgba(49, 46, 129, 0.32)',
-                fontFamily: 'Georgia, "Times New Roman", serif',
-              }}
-            >
-              LETRALIA
-            </h1>
-            <p className="mt-1 text-[11px] font-black tracking-[0.24em] text-[#312E81] uppercase">
-              ARCHIVO ASTRAL
-            </p>
             <div
               className="mt-1.5 inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-full text-[11px] font-extrabold text-[#1E1B4B]"
               style={{

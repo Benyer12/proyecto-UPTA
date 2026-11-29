@@ -1096,27 +1096,31 @@ export default function TableroIsometrico({ onPositionChange }: Props) {
         >
           {/* ── 1. CABECERA: NUMÉRIX — TABLERO CUÁNTICO ── */}
           <div className="relative text-center pt-0.5 pb-3 border-b border-sky-300/15">
-            <div className="absolute left-0 top-0">
-              <EasyReadingTogglePill compact />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-20 shrink-0">
+                <EasyReadingTogglePill compact />
+              </div>
+              <div className="min-w-0 flex-1 pointer-events-none">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none truncate"
+                  style={{
+                    background: 'linear-gradient(135deg, #FFFFFF 0%, #7DD3FC 48%, #00F5FF 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    filter: 'drop-shadow(0 0 16px rgba(0, 245, 255, 0.38))',
+                    fontFamily: "'Orbitron', sans-serif",
+                  }}
+                >
+                  NUMÉRIX
+                </h1>
+                <p className="mt-1.5 text-[10px] font-bold tracking-[0.22em] text-[#7DD3FC] uppercase">
+                  TABLERO CUÁNTICO
+                </p>
+              </div>
+              <div className="relative z-20 shrink-0">
+                <SoundTogglePill />
+              </div>
             </div>
-            <div className="absolute right-0 top-0">
-              <SoundTogglePill />
-            </div>
-            <h1
-              className="px-11 text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
-              style={{
-                background: 'linear-gradient(135deg, #FFFFFF 0%, #7DD3FC 48%, #00F5FF 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                filter: 'drop-shadow(0 0 16px rgba(0, 245, 255, 0.38))',
-                fontFamily: "'Orbitron', sans-serif",
-              }}
-            >
-              NUMÉRIX
-            </h1>
-            <p className="mt-1.5 text-[10px] font-bold tracking-[0.26em] text-[#7DD3FC] uppercase">
-              TABLERO CUÁNTICO
-            </p>
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#00F5FF]/40 bg-[#03203A]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#67E8F9]">
               <span>Tutor IA · {etiquetaNivelIA}</span>
             </div>

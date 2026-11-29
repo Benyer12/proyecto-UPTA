@@ -932,26 +932,30 @@ export default function TableroNaturae({
           }}
         >
           <div className="relative text-center pt-0.5 pb-3 border-b border-emerald-300/15">
-            <div className="absolute left-0 top-0">
-              <EasyReadingTogglePill compact />
+            <div className="flex items-center justify-between gap-2">
+              <div className="relative z-20 shrink-0">
+                <EasyReadingTogglePill compact />
+              </div>
+              <div className="min-w-0 flex-1 pointer-events-none">
+                <h1
+                  className="text-2xl sm:text-3xl font-black tracking-wider leading-none select-none truncate"
+                  style={{
+                    background: 'linear-gradient(135deg, #FFFFFF 0%, #6EE7B7 48%, #00FF88 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    fontFamily: "'Orbitron', sans-serif",
+                  }}
+                >
+                  NATURAE
+                </h1>
+                <p className="mt-1.5 text-[10px] font-bold tracking-[0.2em] text-[#6EE7B7] uppercase">
+                  SANTUARIO BIO-CÓSMICO
+                </p>
+              </div>
+              <div className="relative z-20 shrink-0">
+                <SoundTogglePill />
+              </div>
             </div>
-            <div className="absolute right-0 top-0">
-              <SoundTogglePill />
-            </div>
-            <h1
-              className="px-11 text-2xl sm:text-3xl font-black tracking-wider leading-none select-none"
-              style={{
-                background: 'linear-gradient(135deg, #FFFFFF 0%, #6EE7B7 48%, #00FF88 100%)',
-                WebkitBackgroundClip: 'text',
-                WebkitTextFillColor: 'transparent',
-                fontFamily: "'Orbitron', sans-serif",
-              }}
-            >
-              NATURAE
-            </h1>
-            <p className="mt-1.5 text-[10px] font-bold tracking-[0.26em] text-[#6EE7B7] uppercase">
-              SANTUARIO BIO-CÓSMICO
-            </p>
             <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#00FF88]/40 bg-[#022C22]/85 px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#A7F3D0]">
               <span>Nivel {levelId} · Ciencias</span>
             </div>
