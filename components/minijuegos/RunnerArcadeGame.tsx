@@ -39,6 +39,8 @@ export default function RunnerArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [jumpActive, setJumpActive] = useState(false);
+  const jumpBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const yRef = useRef(GROUND_Y - ROVER_H);
   const vyRef = useRef(0);
@@ -116,6 +118,9 @@ export default function RunnerArcadeGame({
 
   const startNewGame = useCallback(() => {
     if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     yRef.current = GROUND_Y - ROVER_H;
     vyRef.current = 0;
     jumpCountRef.current = 0;
@@ -134,6 +139,9 @@ export default function RunnerArcadeGame({
   }, []);
 
   const triggerJump = useCallback(() => {
+    setJumpActive(true);
+    jumpBtnRef.current?.focus({ preventScroll: true });
+    setTimeout(() => setJumpActive(false), 180);
     if (status === 'idle' || status === 'gameover') {
       startNewGame();
       return;
@@ -147,8 +155,10 @@ export default function RunnerArcadeGame({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if (k === ' ' || k === 'arrowup' || k === 'w') {
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         e.preventDefault();
+      }
+      if (k === ' ' || k === 'arrowup' || k === 'w') {
         triggerJump();
       }
     };
@@ -324,11 +334,16 @@ export default function RunnerArcadeGame({
           </ArcadeScreenFrame>
 
           <button
+            ref={jumpBtnRef}
             type="button"
             onClick={triggerJump}
-            className="min-h-[44px] px-8 rounded-full border border-[#FDA4AF]/40 bg-[#FDA4AF]/15 text-[#FDA4AF] font-bold text-xs uppercase tracking-wider cursor-pointer"
+            className={`min-h-[44px] px-8 rounded-full border font-bold text-xs uppercase tracking-wider cursor-pointer transition-all focus:outline-none ${
+              jumpActive
+                ? 'border-[#FDA4AF] bg-[#FDA4AF]/30 text-white ring-2 ring-[#FDA4AF]/80 shadow-[0_0_16px_rgba(253,164,175,0.5)] scale-95'
+                : 'border-[#FDA4AF]/40 bg-[#FDA4AF]/15 text-[#FDA4AF]'
+            }`}
           >
-            Saltar / Doble salto
+            ↑ Saltar / Doble salto
           </button>
         </div>
       </div>

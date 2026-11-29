@@ -224,6 +224,28 @@ export default function MinijuegosPage() {
     void useFuelStore.getState().syncFuel(user.id);
   }, [mounted, user?.id]);
 
+  // Bloqueo global de flechas y barra espaciadora mientras hay un minijuego activo
+  // para evitar scroll de página o que el selector/foco salte fuera de las flechas gráficas
+  useEffect(() => {
+    if (!selectedGameId) return;
+    const blockNavigationKeys = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === ' '
+      ) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', blockNavigationKeys, { passive: false });
+    return () => window.removeEventListener('keydown', blockNavigationKeys);
+  }, [selectedGameId]);
+
   useEffect(() => {
     if (!mounted || !user || !isStudent) return;
     let cancelled = false;

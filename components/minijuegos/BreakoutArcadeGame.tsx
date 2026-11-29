@@ -123,6 +123,11 @@ export default function BreakoutArcadeGame({
   const [bestScore, setBestScore] = useState(initialBestScore);
   const [attempts, setAttempts] = useState(initialAttempts);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [activeArrow, setActiveArrow] = useState<'LEFT' | 'RIGHT' | null>(null);
+  const arrowRefs = useRef<Record<'LEFT' | 'RIGHT', HTMLButtonElement | null>>({
+    LEFT: null,
+    RIGHT: null,
+  });
 
   const paddleXRef = useRef((W - PADDLE_W) / 2);
   const keysRef = useRef<{ left: boolean; right: boolean }>({ left: false, right: false });
@@ -299,6 +304,9 @@ export default function BreakoutArcadeGame({
 
   const startNewGame = useCallback(() => {
     if (onConsumeFuelRef.current && !onConsumeFuelRef.current()) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     paddleXRef.current = (W - PADDLE_W) / 2;
     bricksRef.current = buildBricksForLevel(1);
     scoreRef.current = 0;
@@ -323,15 +331,26 @@ export default function BreakoutArcadeGame({
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
-      if (k === 'arrowleft' || k === 'a') keysRef.current.left = true;
-      if (k === 'arrowright' || k === 'd') keysRef.current.right = true;
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) {
+        e.preventDefault();
+      }
+      if (k === 'arrowleft' || k === 'a') {
+        keysRef.current.left = true;
+        setActiveArrow('LEFT');
+        arrowRefs.current.LEFT?.focus({ preventScroll: true });
+      }
+      if (k === 'arrowright' || k === 'd') {
+        keysRef.current.right = true;
+        setActiveArrow('RIGHT');
+        arrowRefs.current.RIGHT?.focus({ preventScroll: true });
+      }
     };
     const up = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (k === 'arrowleft' || k === 'a') keysRef.current.left = false;
       if (k === 'arrowright' || k === 'd') keysRef.current.right = false;
     };
-    window.addEventListener('keydown', down);
+    window.addEventListener('keydown', down, { passive: false });
     window.addEventListener('keyup', up);
     return () => {
       window.removeEventListener('keydown', down);
@@ -603,6 +622,59 @@ export default function BreakoutArcadeGame({
               </div>
             )}
           </ArcadeScreenFrame>
+        </div>
+
+        <div className="flex items-center justify-center gap-4">
+          <button
+            ref={(el) => {
+              arrowRefs.current.LEFT = el;
+            }}
+            type="button"
+            aria-label="Mover paleta a la izquierda"
+            onMouseDown={() => {
+              keysRef.current.left = true;
+              setActiveArrow('LEFT');
+            }}
+            onMouseUp={() => (keysRef.current.left = false)}
+            onMouseLeave={() => (keysRef.current.left = false)}
+            onTouchStart={() => {
+              keysRef.current.left = true;
+              setActiveArrow('LEFT');
+            }}
+            onTouchEnd={() => (keysRef.current.left = false)}
+            className={`h-12 w-20 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+              activeArrow === 'LEFT'
+                ? 'border-[#D8B4FE] bg-[#D8B4FE]/25 text-[#E9D5FF] ring-2 ring-[#D8B4FE]/80 shadow-[0_0_16px_rgba(216,180,254,0.5)] scale-95'
+                : 'border-white/15 bg-white/[0.08] text-white'
+            }`}
+          >
+            ←
+          </button>
+          <button
+            ref={(el) => {
+              arrowRefs.current.RIGHT = el;
+            }}
+            type="button"
+            aria-label="Mover paleta a la derecha"
+            onMouseDown={() => {
+              keysRef.current.right = true;
+              setActiveArrow('RIGHT');
+            }}
+            onMouseUp={() => (keysRef.current.right = false)}
+            onMouseLeave={() => (keysRef.current.right = false)}
+            onTouchStart={() => {
+              keysRef.current.right = true;
+              setActiveArrow('RIGHT');
+            }}
+            onTouchEnd={() => (keysRef.current.right = false)}
+            className={`h-12 w-20 rounded-xl border font-bold text-lg cursor-pointer transition-all focus:outline-none ${
+              activeArrow === 'RIGHT'
+                ? 'border-[#D8B4FE] bg-[#D8B4FE]/25 text-[#E9D5FF] ring-2 ring-[#D8B4FE]/80 shadow-[0_0_16px_rgba(216,180,254,0.5)] scale-95'
+                : 'border-white/15 bg-white/[0.08] text-white'
+            }`}
+          >
+            →
+          </button>
         </div>
       </div>
     </LiquidGlass>
