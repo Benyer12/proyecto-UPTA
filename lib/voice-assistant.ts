@@ -1,14 +1,51 @@
 'use client';
 
 /**
- * Motor del Asistente de Voz (S-01 + E-03):
- * - Lectura en voz alta de preguntas, opciones, pistas y explicaciones (Web Speech Synthesis API, 100% offline-ready)
- * - Entrada por voz para responder reactivos en español (Web Speech Recognition API cuando el navegador lo soporta)
+ * Motor del Asistente de Voz Expresivo (S-01 + E-03):
+ * - Prioriza voces neuronales/naturales en español (Edge Natural, Google, Apple)
+ * - Prosodia dinámica por segmentos (gancho alegre, pregunta clara, opciones con ritmo, celebración o ánimo)
+ * - Efecto sonoro suave de chispa al hablar (respetando el botón de silencio)
+ * - Reconocimiento de voz sensible en español con coincidencia por palabras, números y opciones
  */
 
 const AUTO_READ_STORAGE_KEY = 'universo-voice-auto-read';
 
+export type ModoVoz = 'pregunta' | 'correcta' | 'incorrecta' | 'boss';
+
 let cachedSpanishVoice: SpeechSynthesisVoice | null = null;
+let currentSequenceId = 0;
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+const FRASES_INTRO_PREGUNTA = [
+  '¡Atención, explorador!',
+  '¡Nuevo reto estelar!',
+  '¡Vamos allá, genio espacial!',
+  '¡Prepárate para brillar!',
+];
+
+const FRASES_INTRO_BOSS = [
+  '¡Alerta cósmica! ¡Llegó el Guardián final!',
+  '¡Momento épico! ¡Demuestra todo tu poder!',
+  '¡Duelo estelar activado! ¡Tú puedes vencerlo!',
+];
+
+const FRASES_CELEBRACION = [
+  '¡Bravooo! ¡Lo lograste como una súper estrella!',
+  '¡Increíble! ¡Diste justo en el blanco!',
+  '¡Fantástico, explorador! ¡Qué mente tan brillante!',
+  '¡Súper bien! ¡Energía estelar al máximo!',
+];
+
+const FRASES_ANIMO = [
+  '¡Uy, estuviste súper cerca! No te preocupes, mira qué fácil es:',
+  '¡Buen intento, explorador! Así es como se aprende, escucha:',
+  '¡Casi lo tienes! Vamos a descubrir juntos la respuesta:',
+  '¡Ánimo, campeón! Mira este truco para la próxima:',
+];
+
+function elegirFrase(lista: string[]): string {
+  return lista[Math.floor(Math.random() * lista.length)];
+}
 
 export function isSpeechSynthesisSupported(): boolean {
   return typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -37,59 +74,211 @@ export function setAutoReadPreference(enabled: boolean): void {
   } catch {}
 }
 
+/** Puntúa todas las voces disponibles para escoger la más natural, cálida y expresiva en español */
+function puntuarVozEspanol(v: SpeechSynthesisVoice): number {
+  const lang = (v.lang || '').toLowerCase();
+  if (!lang.startsWith('es')) return -1;
+
+  const name = (v.name || '').toLowerCase();
+  let score = 10;
+
+  // Máxima prioridad a voces Neuronales / Natural Online (Edge / Chrome modernos)
+  if (/natural|neural|online/.test(name)) score += 100;
+  // Voces Google expresivas en Chrome
+  if (/google/.test(name)) score += 85;
+  // Voces de alta calidad / juveniles y cálidas en español latinoamericano
+  if (/paola|dalia|salom|andrea|camila|paloma|valentina|sofia|elena|tania|paulina|jimena|monica/.test(name)) {
+    score += 45;
+  }
+  // Preferir acento latinoamericano cálido
+  if (/es-(ve|mx|co|us|419|pe|cl|ar|ec|uy)/.test(lang)) score += 25;
+  else if (/es-es/.test(lang)) score += 15;
+
+  // Penalizar voces SAPI antiguas muy robóticas si existen mejores opciones
+  if (/sabina|helena|pablo|raul|david|zira/.test(name) && !/natural|neural|online/.test(name)) {
+    score -= 20;
+  }
+
+  return score;
+}
+
 function seleccionarVozEspanol(): SpeechSynthesisVoice | null {
   if (!isSpeechSynthesisSupported()) return null;
   const voices = window.speechSynthesis.getVoices();
   if (!voices || voices.length === 0) return cachedSpanishVoice;
 
-  const esVoices = voices.filter((v) => v.lang?.toLowerCase().startsWith('es'));
-  if (esVoices.length === 0) return null;
-
-  // Priorizar voces naturales en español latinoamericano o español de alta calidad
-  const preferredOrder = [
-    (v: SpeechSynthesisVoice) => /natural|neural|google|sabina|dalia|paola|paloma|helena|laura/i.test(v.name) && /es-(ve|mx|co|us|419|es)/i.test(v.lang),
-    (v: SpeechSynthesisVoice) => /es-(ve|mx|co|419|us)/i.test(v.lang),
-    (v: SpeechSynthesisVoice) => /es-es/i.test(v.lang),
-    () => true,
-  ];
-
-  for (const predicate of preferredOrder) {
-    const found = esVoices.find(predicate);
-    if (found) {
-      cachedSpanishVoice = found;
-      return found;
+  let best: SpeechSynthesisVoice | null = null;
+  let bestScore = -1;
+  for (const v of voices) {
+    const s = puntuarVozEspanol(v);
+    if (s > bestScore) {
+      bestScore = s;
+      best = v;
     }
   }
-  return esVoices[0] || null;
+  if (best) cachedSpanishVoice = best;
+  return best;
+}
+
+/** Pequeño destello musical amigable al activar el Asistente de Voz (si el sonido está activo) */
+function tocarChispaVoz(modo: ModoVoz = 'pregunta') {
+  if (typeof window === 'undefined') return;
+  try {
+    if (window.localStorage.getItem('universo-sound-enabled') === 'false') return;
+    const AudioCtx =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    const notes =
+      modo === 'correcta'
+        ? [523.25, 659.25, 783.99, 1046.5]
+        : modo === 'incorrecta'
+          ? [392.0, 349.23]
+          : modo === 'boss'
+            ? [440.0, 554.37, 659.25]
+            : [587.33, 880.0];
+
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = modo === 'boss' ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+      gain.gain.setValueAtTime(0.0001, now + idx * 0.065);
+      gain.gain.exponentialRampToValueAtTime(0.075, now + idx * 0.065 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.065 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.065);
+      osc.stop(now + idx * 0.065 + 0.18);
+    });
+
+    setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 600);
+  } catch {}
 }
 
 export function limpiarTextoParaVoz(texto: string): string {
   return texto
-    .replace(/[✦◈⚡🔒🛰️🚀⚠️💡✨🪶👇⭐★●→←↑↓⋈]/g, ' ')
+    .replace(/[✦◈⚡🔒🛰️🚀⚠️💡✨🪶👇⭐★●→←↑↓⋈🎙️🔊🎤]/g, ' ')
     .replace(/\s*\+\s*/g, ' más ')
     .replace(/\s*[−–—]\s*/g, ' menos ')
     .replace(/\s*[×x]\s*(?=\d)/gi, ' por ')
     .replace(/\s*÷\s*/g, ' dividido entre ')
     .replace(/\s*=\s*/g, ' igual a ')
     .replace(/\s*·\s*/g, '. ')
-    .replace(/\{\d\}/g, ' espacio en blanco ')
+    .replace(/\{\d\}/g, ' espacio mágico ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 export function detenerVoz(): void {
+  currentSequenceId += 1;
+  if (pendingTimer) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
   if (!isSpeechSynthesisSupported()) return;
   try {
     window.speechSynthesis.cancel();
   } catch {}
 }
 
+interface SegmentoExpresivo {
+  texto: string;
+  rate: number;
+  pitch: number;
+  pausaMs: number;
+}
+
+function construirSegmentosExpresivos(texto: string, modo: ModoVoz): SegmentoExpresivo[] {
+  const limpio = limpiarTextoParaVoz(texto);
+  if (!limpio) return [];
+
+  const segmentos: SegmentoExpresivo[] = [];
+
+  // 1. Gancho teatral y cálido según el momento
+  if (modo === 'correcta') {
+    segmentos.push({
+      texto: elegirFrase(FRASES_CELEBRACION),
+      rate: 1.09,
+      pitch: 1.24,
+      pausaMs: 130,
+    });
+  } else if (modo === 'incorrecta') {
+    segmentos.push({
+      texto: elegirFrase(FRASES_ANIMO),
+      rate: 1.0,
+      pitch: 1.06,
+      pausaMs: 140,
+    });
+  } else if (modo === 'boss') {
+    segmentos.push({
+      texto: elegirFrase(FRASES_INTRO_BOSS),
+      rate: 1.08,
+      pitch: 1.2,
+      pausaMs: 150,
+    });
+  } else {
+    segmentos.push({
+      texto: elegirFrase(FRASES_INTRO_PREGUNTA),
+      rate: 1.07,
+      pitch: 1.19,
+      pausaMs: 110,
+    });
+  }
+
+  // 2. Separar cuerpo y opciones para dar ritmo expresivo sin sonar monótono
+  const partes = limpio
+    .split(/(?<=[\.\!\?])\s+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  for (const parte of partes) {
+    const esOpcion = /^(opción|las opciones|pista)/i.test(parte);
+    const esExclamacion = parte.includes('!') || parte.includes('¡');
+    const esPregunta = parte.includes('?') || parte.includes('¿');
+
+    segmentos.push({
+      texto: parte,
+      rate:
+        modo === 'incorrecta'
+          ? 0.99
+          : esOpcion
+            ? 1.05
+            : esExclamacion
+              ? 1.08
+              : 1.03,
+      pitch:
+        modo === 'correcta'
+          ? 1.17
+          : modo === 'incorrecta'
+            ? 1.04
+            : esPregunta
+              ? 1.15
+              : esExclamacion
+                ? 1.18
+                : esOpcion
+                  ? 1.08
+                  : 1.11,
+      pausaMs: esOpcion ? 90 : 120,
+    });
+  }
+
+  return segmentos;
+}
+
 export function hablarTexto(
   texto: string,
   opts?: {
+    modo?: ModoVoz;
     rate?: number;
     pitch?: number;
+    conChispa?: boolean;
     onStart?: () => void;
+    onSegment?: (fraseActual: string) => void;
     onEnd?: () => void;
     onError?: () => void;
   },
@@ -99,31 +288,73 @@ export function hablarTexto(
     return false;
   }
 
-  const limpio = limpiarTextoParaVoz(texto);
-  if (!limpio) {
+  const modo = opts?.modo ?? 'pregunta';
+  const segmentos = construirSegmentosExpresivos(texto, modo);
+  if (segmentos.length === 0) {
     opts?.onEnd?.();
     return false;
   }
 
   try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(limpio);
+    detenerVoz();
+    const seqId = ++currentSequenceId;
     const voz = seleccionarVozEspanol();
-    if (voz) {
-      utterance.voice = voz;
-      utterance.lang = voz.lang;
-    } else {
-      utterance.lang = 'es-ES';
+
+    if (opts?.conChispa !== false) {
+      tocarChispaVoz(modo);
     }
-    utterance.rate = opts?.rate ?? 0.96;
-    utterance.pitch = opts?.pitch ?? 1.03;
-    utterance.volume = 1;
 
-    utterance.onstart = () => opts?.onStart?.();
-    utterance.onend = () => opts?.onEnd?.();
-    utterance.onerror = () => opts?.onEnd?.();
+    let started = false;
+    let idx = 0;
 
-    window.speechSynthesis.speak(utterance);
+    const hablarSiguiente = () => {
+      if (seqId !== currentSequenceId) return;
+      if (idx >= segmentos.length) {
+        opts?.onEnd?.();
+        return;
+      }
+
+      const seg = segmentos[idx];
+      idx += 1;
+
+      const utterance = new SpeechSynthesisUtterance(seg.texto);
+      if (voz) {
+        utterance.voice = voz;
+        utterance.lang = voz.lang;
+      } else {
+        utterance.lang = 'es-MX';
+      }
+      utterance.rate = opts?.rate ?? seg.rate;
+      utterance.pitch = opts?.pitch ?? seg.pitch;
+      utterance.volume = 1;
+
+      utterance.onstart = () => {
+        if (seqId !== currentSequenceId) return;
+        if (!started) {
+          started = true;
+          opts?.onStart?.();
+        }
+        opts?.onSegment?.(seg.texto);
+      };
+
+      utterance.onend = () => {
+        if (seqId !== currentSequenceId) return;
+        if (idx >= segmentos.length) {
+          opts?.onEnd?.();
+        } else {
+          pendingTimer = setTimeout(hablarSiguiente, seg.pausaMs);
+        }
+      };
+
+      utterance.onerror = () => {
+        if (seqId !== currentSequenceId) return;
+        opts?.onEnd?.();
+      };
+
+      window.speechSynthesis.speak(utterance);
+    };
+
+    hablarSiguiente();
     return true;
   } catch {
     opts?.onError?.();
@@ -141,6 +372,35 @@ function normalizarComparacion(s: string): string {
     .trim();
 }
 
+const PALABRAS_NUMEROS: Record<string, string> = {
+  cero: '0',
+  uno: '1',
+  una: '1',
+  dos: '2',
+  tres: '3',
+  cuatro: '4',
+  cinco: '5',
+  seis: '6',
+  siete: '7',
+  ocho: '8',
+  nueve: '9',
+  diez: '10',
+  once: '11',
+  doce: '12',
+  trece: '13',
+  catorce: '14',
+  quince: '15',
+  veinte: '20',
+  treinta: '30',
+  cuarenta: '40',
+  cincuenta: '50',
+  sesenta: '60',
+  setenta: '70',
+  ochenta: '80',
+  noventa: '90',
+  cien: '100',
+};
+
 export function emparejarOpcionPorVoz(transcripcion: string, opciones: string[]): number | null {
   const limpio = normalizarComparacion(transcripcion);
   if (!limpio || opciones.length === 0) return null;
@@ -154,8 +414,28 @@ export function emparejarOpcionPorVoz(transcripcion: string, opciones: string[])
     }
   }
 
-  // 2. Coincidencia por número explícito dentro de la transcripción
-  const numsSpoken = limpio.match(/\d+/g);
+  // 2. Coincidencia por palabras clave compartidas (más sensible para niños)
+  const palabrasDichas = limpio.split(' ').filter((w) => w.length >= 3);
+  if (palabrasDichas.length > 0) {
+    let bestIdx = -1;
+    let bestHits = 0;
+    for (let i = 0; i < opciones.length; i++) {
+      const palabrasOpt = normalizarComparacion(opciones[i]).split(' ');
+      const hits = palabrasDichas.filter((w) => palabrasOpt.some((o) => o.startsWith(w) || w.startsWith(o))).length;
+      if (hits > bestHits) {
+        bestHits = hits;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx !== -1 && bestHits > 0) return bestIdx;
+  }
+
+  // 3. Coincidencia por número explícito o número hablado en español
+  const textoConDigitos = limpio
+    .split(' ')
+    .map((w) => PALABRAS_NUMEROS[w] ?? w)
+    .join(' ');
+  const numsSpoken = textoConDigitos.match(/\d+/g);
   if (numsSpoken && numsSpoken.length > 0) {
     for (let i = 0; i < opciones.length; i++) {
       const numsOpt = normalizarComparacion(opciones[i]).match(/\d+/g);
@@ -165,12 +445,12 @@ export function emparejarOpcionPorVoz(transcripcion: string, opciones: string[])
     }
   }
 
-  // 3. Coincidencia por posición o letra ("opción 1", "primera", "a", "b", "c", "d")
+  // 4. Coincidencia por posición o letra ("opción 1", "primera", "a", "b", "c", "d")
   const indexMatchers: Array<[RegExp, number]> = [
-    [/\b(opcion\s*1|numero\s*1|primera|primero|uno|letra\s*a|^a$)\b/, 0],
-    [/\b(opcion\s*2|numero\s*2|segunda|segundo|dos|letra\s*b|^b$)\b/, 1],
-    [/\b(opcion\s*3|numero\s*3|tercera|tercero|tres|letra\s*c|^c$)\b/, 2],
-    [/\b(opcion\s*4|numero\s*4|cuarta|cuarto|cuatro|letra\s*d|^d$)\b/, 3],
+    [/\b(opcion\s*1|numero\s*1|primera|primero|la\s*primera|uno|letra\s*a|^a$)\b/, 0],
+    [/\b(opcion\s*2|numero\s*2|segunda|segundo|la\s*segunda|dos|letra\s*b|^b$)\b/, 1],
+    [/\b(opcion\s*3|numero\s*3|tercera|tercero|la\s*tercera|tres|letra\s*c|^c$)\b/, 2],
+    [/\b(opcion\s*4|numero\s*4|cuarta|cuarto|la\s*cuarta|cuatro|letra\s*d|^d$)\b/, 3],
   ];
 
   for (const [rx, idx] of indexMatchers) {
@@ -200,12 +480,13 @@ export function iniciarReconocimientoVoz(params: {
 
   try {
     detenerVoz();
+    tocarChispaVoz('pregunta');
     const w = window as unknown as Record<string, any>;
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     const recognition = new SpeechRec();
-    recognition.lang = 'es-ES';
+    recognition.lang = 'es-MX';
     recognition.interimResults = false;
-    recognition.maxAlternatives = 3;
+    recognition.maxAlternatives = 5;
 
     let handled = false;
 
@@ -238,7 +519,7 @@ export function iniciarReconocimientoVoz(params: {
       if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
         params.onError?.('Permite el acceso al micrófono para responder con tu voz.');
       } else if (errCode === 'no-speech') {
-        params.onError?.('No te escuché. Habla cerca del micrófono e inténtalo de nuevo.');
+        params.onError?.('No te escuché. Habla fuerte y claro cerca del micrófono.');
       } else {
         params.onError?.('No se pudo escuchar la respuesta. Inténtalo de nuevo.');
       }

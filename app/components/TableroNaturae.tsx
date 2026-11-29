@@ -1095,6 +1095,15 @@ export default function TableroNaturae({
                   <FuelBadge compact />
                   <AsistenteVozBoton
                     tema="naturae"
+                    modo={
+                      estadoPregunta === 'correcta'
+                        ? 'correcta'
+                        : estadoPregunta === 'incorrecta'
+                          ? 'incorrecta'
+                          : esJefeFinal
+                            ? 'boss'
+                            : 'pregunta'
+                    }
                     autoReadKey={`${preguntaActiva.pregunta}-${estadoPregunta}`}
                     textoParaLeer={
                       estadoPregunta !== 'esperando'

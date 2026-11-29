@@ -1060,6 +1060,15 @@ export default function AltarDecodificacion({
                 <FuelBadge compact />
                 <AsistenteVozBoton
                   tema="letralia"
+                  modo={
+                    resueltoExito === true
+                      ? 'correcta'
+                      : resueltoExito === false
+                        ? 'incorrecta'
+                        : esJefeFinal
+                          ? 'boss'
+                          : 'pregunta'
+                  }
                   autoReadKey={`${modal.tipo}-${faseBoss}-${intrusoDetectado ? '1' : '0'}-${explicacionActiva ? 'exp' : 'ask'}`}
                   textoParaLeer={textoVozAltar}
                   opcionesVoz={opcionesVozAltar}

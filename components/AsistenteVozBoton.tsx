@@ -10,11 +10,14 @@ import {
   isVoiceRecognitionSupported,
   setAutoReadPreference,
   type EscucharVozHandle,
+  type ModoVoz,
 } from '../lib/voice-assistant';
 
 interface AsistenteVozBotonProps {
   /** Texto que el Asistente de Voz leerá en voz alta (enunciado + opciones, o explicación tras responder) */
   textoParaLeer: string;
+  /** Emoción / tono teatral del Asistente de Voz */
+  modo?: ModoVoz;
   /** Identificador único del contenido actual para disparar lectura automática si está activada */
   autoReadKey?: string;
   /** Opciones disponibles para responder mediante micrófono (E-03 audio) */
@@ -27,8 +30,29 @@ interface AsistenteVozBotonProps {
   tema?: 'numerix' | 'letralia' | 'naturae';
 }
 
+function OndasVozAnimadas({ activo }: { activo: boolean }) {
+  if (!activo) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+      </svg>
+    );
+  }
+  return (
+    <span className="inline-flex items-end gap-[2px] h-3.5 w-4 justify-center" aria-hidden="true">
+      <span className="w-[2.5px] h-2 rounded-full bg-current animate-bounce" style={{ animationDelay: '0ms', animationDuration: '450ms' }} />
+      <span className="w-[2.5px] h-3.5 rounded-full bg-current animate-bounce" style={{ animationDelay: '120ms', animationDuration: '450ms' }} />
+      <span className="w-[2.5px] h-2.5 rounded-full bg-current animate-bounce" style={{ animationDelay: '240ms', animationDuration: '450ms' }} />
+      <span className="w-[2.5px] h-3 rounded-full bg-current animate-bounce" style={{ animationDelay: '90ms', animationDuration: '450ms' }} />
+    </span>
+  );
+}
+
 export default function AsistenteVozBoton({
   textoParaLeer,
+  modo = 'pregunta',
   autoReadKey,
   opcionesVoz,
   onSeleccionarPorVoz,
@@ -36,6 +60,7 @@ export default function AsistenteVozBoton({
   tema = 'numerix',
 }: AsistenteVozBotonProps) {
   const [hablando, setHablando] = useState(false);
+  const [fraseActual, setFraseActual] = useState<string | null>(null);
   const [escuchando, setEscuchando] = useState(false);
   const [autoRead, setAutoRead] = useState(false);
   const [avisoVoz, setAvisoVoz] = useState<string | null>(null);
@@ -77,38 +102,53 @@ export default function AsistenteVozBoton({
       setEscuchando(false);
     }
     hablarTexto(textoParaLeer, {
+      modo,
       onStart: () => setHablando(true),
-      onEnd: () => setHablando(false),
+      onSegment: (frase) => setFraseActual(frase),
+      onEnd: () => {
+        setHablando(false);
+        setFraseActual(null);
+      },
       onError: () => {
         setHablando(false);
+        setFraseActual(null);
         mostrarAvisoTemporal('Tu navegador bloqueó la lectura en voz alta.');
       },
     });
-  }, [textoParaLeer, escuchando, mostrarAvisoTemporal]);
+  }, [textoParaLeer, modo, escuchando, mostrarAvisoTemporal]);
 
   const handleToggleLeer = useCallback(() => {
     if (hablando) {
       detenerVoz();
       setHablando(false);
+      setFraseActual(null);
       return;
     }
     leerAhora();
   }, [hablando, leerAhora]);
 
-  // Lectura automática cuando cambia la pregunta o explicación (si el niño activó Auto-leer)
+  // Lectura automática cuando cambia la pregunta o explicación (si el niño activó Auto)
   useEffect(() => {
     if (!autoRead || !soportaVoz || !autoReadKey || !textoParaLeer.trim()) return;
     if (lastAutoKeyRef.current === autoReadKey) return;
     lastAutoKeyRef.current = autoReadKey;
     const t = setTimeout(() => {
       hablarTexto(textoParaLeer, {
+        modo,
         onStart: () => setHablando(true),
-        onEnd: () => setHablando(false),
-        onError: () => setHablando(false),
+        onSegment: (frase) => setFraseActual(frase),
+        onEnd: () => {
+          setHablando(false);
+          setFraseActual(null);
+        },
+        onError: () => {
+          setHablando(false);
+          setFraseActual(null);
+        },
       });
-    }, 220);
+    }, 200);
     return () => clearTimeout(t);
-  }, [autoRead, soportaVoz, autoReadKey, textoParaLeer]);
+  }, [autoRead, soportaVoz, autoReadKey, textoParaLeer, modo]);
 
   // Atajo de teclado V para leer/detener la pregunta en voz alta
   useEffect(() => {
@@ -133,10 +173,11 @@ export default function AsistenteVozBoton({
     if (next) {
       lastAutoKeyRef.current = autoReadKey ?? null;
       leerAhora();
-      mostrarAvisoTemporal('Asistente automático activado: leeré cada pregunta.');
+      mostrarAvisoTemporal('¡Asistente Cósmico en vivo activado! Te leeré cada reto.');
     } else {
       detenerVoz();
       setHablando(false);
+      setFraseActual(null);
       mostrarAvisoTemporal('Lectura automática desactivada.');
     }
   };
@@ -150,20 +191,20 @@ export default function AsistenteVozBoton({
     }
 
     setEscuchando(true);
-    setAvisoVoz('Escuchando tu respuesta... di la opción o el número.');
+    setAvisoVoz('¡Te escucho! Di tu respuesta o el número de opción...');
     recRef.current = iniciarReconocimientoVoz({
       opciones: opcionesVoz,
       onMatch: (idx, transcript) => {
         setEscuchando(false);
         onSeleccionarPorVoz(idx, transcript);
-        mostrarAvisoTemporal(`Escuché "${transcript}" → Opción ${idx + 1} seleccionada.`);
+        mostrarAvisoTemporal(`¡Súper! Escuché "${transcript}" → Opción ${idx + 1} seleccionada.`);
       },
       onNoMatch: (transcript) => {
         setEscuchando(false);
         mostrarAvisoTemporal(
           transcript
-            ? `Escuché "${transcript}", pero no coincide con una opción. Intenta decir "opción 1, 2, 3 o 4".`
-            : 'No pude reconocer una opción. Intenta de nuevo.',
+            ? `Escuché "${transcript}". Intenta decir la palabra exacta o "opción 1, 2, 3 o 4".`
+            : 'No pude reconocer una opción. ¡Habla fuerte y claro!',
         );
       },
       onError: (msg) => {
@@ -180,19 +221,25 @@ export default function AsistenteVozBoton({
     tema === 'letralia'
       ? {
           idleBg: 'bg-indigo-950/85 border-violet-300/55 text-violet-100 hover:bg-indigo-900/90',
-          activeBg: 'bg-violet-500/80 border-violet-200 text-white shadow-[0_0_16px_rgba(167,139,250,0.6)]',
+          activeBg: 'bg-gradient-to-r from-violet-500 to-fuchsia-500 border-violet-100 text-white shadow-[0_0_20px_rgba(192,132,252,0.75)]',
           kbd: 'bg-slate-950/60 border-violet-200/40 text-violet-100',
+          bannerBorder: 'border-violet-300/60',
+          orbGrad: 'from-violet-400 via-fuchsia-400 to-amber-300',
         }
       : tema === 'naturae'
         ? {
             idleBg: 'bg-emerald-950/80 border-emerald-400/45 text-emerald-100 hover:bg-emerald-900/85',
-            activeBg: 'bg-emerald-500/80 border-emerald-200 text-slate-950 shadow-[0_0_16px_rgba(52,211,153,0.6)]',
+            activeBg: 'bg-gradient-to-r from-emerald-400 to-teal-300 border-emerald-100 text-slate-950 shadow-[0_0_20px_rgba(52,211,153,0.75)]',
             kbd: 'bg-slate-950/60 border-emerald-200/35 text-emerald-100',
+            bannerBorder: 'border-emerald-300/60',
+            orbGrad: 'from-emerald-400 via-teal-300 to-lime-300',
           }
         : {
             idleBg: 'bg-sky-950/80 border-cyan-300/50 text-cyan-100 hover:bg-sky-900/85',
-            activeBg: 'bg-cyan-400/85 border-cyan-100 text-slate-950 shadow-[0_0_16px_rgba(34,211,238,0.6)]',
+            activeBg: 'bg-gradient-to-r from-cyan-400 to-sky-400 border-cyan-100 text-slate-950 shadow-[0_0_20px_rgba(34,211,238,0.75)]',
             kbd: 'bg-slate-950/60 border-cyan-200/35 text-cyan-100',
+            bannerBorder: 'border-cyan-300/60',
+            orbGrad: 'from-cyan-400 via-sky-400 to-violet-400',
           };
 
   if (!soportaVoz && !soportaMic) return null;
@@ -206,24 +253,14 @@ export default function AsistenteVozBoton({
             data-keep-compact="true"
             onClick={handleToggleLeer}
             aria-pressed={hablando}
-            aria-label={hablando ? 'Detener lectura en voz alta' : 'Escuchar pregunta en voz alta (tecla V)'}
-            title="Asistente de Voz: leer pregunta en voz alta (atajo: tecla V)"
+            aria-label={hablando ? 'Detener Asistente de Voz' : 'Escuchar al Asistente de Voz (tecla V)'}
+            title="Asistente de Voz Cósmico: leer con energía y expresión (tecla V)"
             className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-l-full border text-xs font-extrabold tracking-wide cursor-pointer transition-all ${
               hablando ? palette.activeBg : palette.idleBg
             }`}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-              {hablando ? (
-                <>
-                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                </>
-              ) : (
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              )}
-            </svg>
-            <span>{hablando ? 'Detener' : 'Escuchar'}</span>
+            <OndasVozAnimadas activo={hablando} />
+            <span>{hablando ? 'Hablando...' : 'Escuchar'}</span>
             <kbd className={`hidden sm:inline-flex items-center px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-bold leading-none ${palette.kbd}`}>
               V
             </kbd>
@@ -241,7 +278,7 @@ export default function AsistenteVozBoton({
             }
             className={`min-h-[34px] inline-flex items-center px-2.5 py-1.5 rounded-r-full border-y border-r text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
               autoRead
-                ? 'bg-amber-400/90 border-amber-200 text-slate-950'
+                ? 'bg-amber-400/95 border-amber-200 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.5)]'
                 : `${palette.idleBg} opacity-85 hover:opacity-100`
             }`}
           >
@@ -257,10 +294,10 @@ export default function AsistenteVozBoton({
           onClick={handleResponderPorVoz}
           aria-pressed={escuchando}
           aria-label="Responder con tu voz usando el micrófono"
-          title="Responder hablando (di la respuesta o 'opción 1, 2, 3, 4')"
+          title="Responder hablando (di tu respuesta o 'opción 1, 2, 3, 4')"
           className={`min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-extrabold cursor-pointer transition-all ${
             escuchando
-              ? 'bg-rose-500 border-rose-200 text-white shadow-[0_0_16px_rgba(244,63,94,0.65)] animate-pulse'
+              ? 'bg-rose-500 border-rose-200 text-white shadow-[0_0_18px_rgba(244,63,94,0.75)] animate-pulse'
               : palette.idleBg
           }`}
         >
@@ -273,7 +310,38 @@ export default function AsistenteVozBoton({
         </button>
       )}
 
-      {avisoVoz && (
+      {/* Espectáculo visual flotante del Asistente Cósmico mientras habla */}
+      {hablando && fraseActual && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[220] w-[92vw] max-w-xl rounded-2xl border ${palette.bannerBorder} bg-slate-950/92 px-4 py-3 shadow-[0_16px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl flex items-center gap-3`}
+        >
+          <div className={`relative w-10 h-10 rounded-2xl bg-gradient-to-br ${palette.orbGrad} flex items-center justify-center shrink-0 shadow-lg`}>
+            <span className="text-lg select-none" aria-hidden="true">
+              {modo === 'correcta' ? '🌟' : modo === 'incorrecta' ? '💫' : modo === 'boss' ? '⚡' : '🤖'}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1 text-left">
+            <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-cyan-300">
+              <span>Asistente Estelar en vivo</span>
+              <OndasVozAnimadas activo />
+            </div>
+            <p className="text-xs sm:text-sm font-bold text-white leading-snug line-clamp-2 mt-0.5">
+              {fraseActual}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleLeer}
+            className="shrink-0 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
+          >
+            Parar
+          </button>
+        </div>
+      )}
+
+      {!hablando && avisoVoz && (
         <div
           role="status"
           className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[220] max-w-md px-4 py-2 rounded-2xl bg-slate-950/92 border border-cyan-300/50 text-xs font-bold text-cyan-100 shadow-2xl text-center backdrop-blur-md"

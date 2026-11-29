@@ -768,6 +768,13 @@ export function ModalReactorCuantico({
               <FuelBadge compact />
               <AsistenteVozBoton
                 tema="numerix"
+                modo={
+                  estadoActual === 'correct'
+                    ? 'correcta'
+                    : estadoActual === 'incorrect'
+                      ? 'incorrecta'
+                      : 'pregunta'
+                }
                 autoReadKey={`${retoKey}-${estadoActual}`}
                 textoParaLeer={
                   estadoActual !== 'idle'
@@ -1376,6 +1383,13 @@ export function ModalAlertaImpacto({
               <FuelBadge compact />
               <AsistenteVozBoton
                 tema="numerix"
+                modo={
+                  estado === 'correct'
+                    ? 'correcta'
+                    : estado === 'incorrect'
+                      ? 'incorrecta'
+                      : 'pregunta'
+                }
                 autoReadKey={`${alertaKey}-${estado}`}
                 textoParaLeer={
                   estado !== 'idle'
@@ -1673,6 +1687,13 @@ export function ModalGuardianArmilar({
               <FuelBadge compact />
               <AsistenteVozBoton
                 tema="numerix"
+                modo={
+                  estado === 'correct'
+                    ? 'correcta'
+                    : estado === 'incorrect'
+                      ? 'incorrecta'
+                      : 'boss'
+                }
                 autoReadKey={`${bossKey}-${estado}`}
                 textoParaLeer={
                   estado !== 'idle'
