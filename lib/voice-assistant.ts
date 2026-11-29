@@ -372,34 +372,104 @@ function normalizarComparacion(s: string): string {
     .trim();
 }
 
-const PALABRAS_NUMEROS: Record<string, string> = {
-  cero: '0',
-  uno: '1',
-  una: '1',
-  dos: '2',
-  tres: '3',
-  cuatro: '4',
-  cinco: '5',
-  seis: '6',
-  siete: '7',
-  ocho: '8',
-  nueve: '9',
-  diez: '10',
-  once: '11',
-  doce: '12',
-  trece: '13',
-  catorce: '14',
-  quince: '15',
-  veinte: '20',
-  treinta: '30',
-  cuarenta: '40',
-  cincuenta: '50',
-  sesenta: '60',
-  setenta: '70',
-  ochenta: '80',
-  noventa: '90',
-  cien: '100',
+const UNIDADES_ES: Record<string, number> = {
+  cero: 0,
+  uno: 1,
+  una: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+  once: 11,
+  doce: 12,
+  trece: 13,
+  catorce: 14,
+  quince: 15,
+  dieciseis: 16,
+  diecisiete: 17,
+  dieciocho: 18,
+  diecinueve: 19,
+  veinte: 20,
+  veintiuno: 21,
+  veintiun: 21,
+  veintidos: 22,
+  veintitres: 23,
+  veinticuatro: 24,
+  veinticinco: 25,
+  veintiseis: 26,
+  veintisiete: 27,
+  veintiocho: 28,
+  veintinueve: 29,
 };
+
+const DECENAS_ES: Record<string, number> = {
+  treinta: 30,
+  cuarenta: 40,
+  cincuenta: 50,
+  sesenta: 60,
+  setenta: 70,
+  ochenta: 80,
+  noventa: 90,
+};
+
+const CENTENAS_ES: Record<string, number> = {
+  cien: 100,
+  ciento: 100,
+  doscientos: 200,
+  trescientos: 300,
+  cuatrocientos: 400,
+  quinientos: 500,
+  seiscientos: 600,
+  setecientos: 700,
+  ochocientos: 800,
+  novecientos: 900,
+};
+
+/** Extrae números hablados en español (ej. "ciento noventa y dos" -> ["192"]) además de dígitos */
+function extraerNumerosDesdeVoz(textoNormalizado: string): string[] {
+  const encontrados = new Set<string>();
+  const digitos = textoNormalizado.match(/\d+/g);
+  if (digitos) digitos.forEach((d) => encontrados.add(d));
+
+  const tokens = textoNormalizado.split(' ').filter(Boolean);
+  let acum = 0;
+  let enNumero = false;
+
+  const cerrar = () => {
+    if (enNumero) {
+      encontrados.add(String(acum));
+      acum = 0;
+      enNumero = false;
+    }
+  };
+
+  for (const tok of tokens) {
+    if (tok === 'y' && enNumero) continue;
+    if (tok === 'mil') {
+      acum = enNumero ? (acum === 0 ? 1000 : acum * 1000) : 1000;
+      enNumero = true;
+    } else if (tok in CENTENAS_ES) {
+      acum += CENTENAS_ES[tok];
+      enNumero = true;
+    } else if (tok in DECENAS_ES) {
+      acum += DECENAS_ES[tok];
+      enNumero = true;
+    } else if (tok in UNIDADES_ES) {
+      acum += UNIDADES_ES[tok];
+      enNumero = true;
+    } else {
+      cerrar();
+    }
+  }
+  cerrar();
+
+  return Array.from(encontrados);
+}
 
 export function emparejarOpcionPorVoz(transcripcion: string, opciones: string[]): number | null {
   const limpio = normalizarComparacion(transcripcion);
@@ -414,13 +484,38 @@ export function emparejarOpcionPorVoz(transcripcion: string, opciones: string[])
     }
   }
 
-  // 2. Coincidencia por palabras clave compartidas (más sensible para niños)
+  // 2. Coincidencia por número explícito o número compuesto hablado en español (ej. "ciento noventa y dos")
+  const numsSpoken = extraerNumerosDesdeVoz(limpio);
+  if (numsSpoken.length > 0) {
+    for (let i = 0; i < opciones.length; i++) {
+      const numsOpt = extraerNumerosDesdeVoz(normalizarComparacion(opciones[i]));
+      if (numsOpt.length > 0 && numsOpt.some((n) => numsSpoken.includes(n))) {
+        return i;
+      }
+    }
+  }
+
+  // 3. Coincidencia por posición o letra ("opción 1", "primera", "a", "b", "c", "d")
+  const indexMatchers: Array<[RegExp, number]> = [
+    [/\b(opcion\s*1|numero\s*1|primera|primero|la\s*primera|la\s*uno|uno|letra\s*a|^a$)\b/, 0],
+    [/\b(opcion\s*2|numero\s*2|segunda|segundo|la\s*segunda|la\s*dos|dos|letra\s*b|^b$)\b/, 1],
+    [/\b(opcion\s*3|numero\s*3|tercera|tercero|la\s*tercera|la\s*tres|tres|letra\s*c|^c$)\b/, 2],
+    [/\b(opcion\s*4|numero\s*4|cuarta|cuarto|la\s*cuarta|la\s*cuatro|cuatro|letra\s*d|^d$)\b/, 3],
+  ];
+
+  for (const [rx, idx] of indexMatchers) {
+    if (idx < opciones.length && rx.test(limpio)) {
+      return idx;
+    }
+  }
+
+  // 4. Coincidencia por palabras clave compartidas (más sensible para respuestas de texto largo)
   const palabrasDichas = limpio.split(' ').filter((w) => w.length >= 3);
   if (palabrasDichas.length > 0) {
     let bestIdx = -1;
     let bestHits = 0;
     for (let i = 0; i < opciones.length; i++) {
-      const palabrasOpt = normalizarComparacion(opciones[i]).split(' ');
+      const palabrasOpt = normalizarComparacion(opciones[i]).split(' ').filter((w) => w.length >= 3);
       const hits = palabrasDichas.filter((w) => palabrasOpt.some((o) => o.startsWith(w) || w.startsWith(o))).length;
       if (hits > bestHits) {
         bestHits = hits;
@@ -428,35 +523,6 @@ export function emparejarOpcionPorVoz(transcripcion: string, opciones: string[])
       }
     }
     if (bestIdx !== -1 && bestHits > 0) return bestIdx;
-  }
-
-  // 3. Coincidencia por número explícito o número hablado en español
-  const textoConDigitos = limpio
-    .split(' ')
-    .map((w) => PALABRAS_NUMEROS[w] ?? w)
-    .join(' ');
-  const numsSpoken = textoConDigitos.match(/\d+/g);
-  if (numsSpoken && numsSpoken.length > 0) {
-    for (let i = 0; i < opciones.length; i++) {
-      const numsOpt = normalizarComparacion(opciones[i]).match(/\d+/g);
-      if (numsOpt && numsOpt.some((n) => numsSpoken.includes(n))) {
-        return i;
-      }
-    }
-  }
-
-  // 4. Coincidencia por posición o letra ("opción 1", "primera", "a", "b", "c", "d")
-  const indexMatchers: Array<[RegExp, number]> = [
-    [/\b(opcion\s*1|numero\s*1|primera|primero|la\s*primera|uno|letra\s*a|^a$)\b/, 0],
-    [/\b(opcion\s*2|numero\s*2|segunda|segundo|la\s*segunda|dos|letra\s*b|^b$)\b/, 1],
-    [/\b(opcion\s*3|numero\s*3|tercera|tercero|la\s*tercera|tres|letra\s*c|^c$)\b/, 2],
-    [/\b(opcion\s*4|numero\s*4|cuarta|cuarto|la\s*cuarta|cuatro|letra\s*d|^d$)\b/, 3],
-  ];
-
-  for (const [rx, idx] of indexMatchers) {
-    if (idx < opciones.length && rx.test(limpio)) {
-      return idx;
-    }
   }
 
   return null;
@@ -479,12 +545,12 @@ export function iniciarReconocimientoVoz(params: {
   }
 
   try {
+    // Silenciar inmediatamente cualquier locución de la IA SIN emitir sonido por altavoces
     detenerVoz();
-    tocarChispaVoz('pregunta');
     const w = window as unknown as Record<string, any>;
     const SpeechRec = w.SpeechRecognition || w.webkitSpeechRecognition;
     const recognition = new SpeechRec();
-    recognition.lang = 'es-MX';
+    recognition.lang = 'es-ES';
     recognition.interimResults = false;
     recognition.maxAlternatives = 5;
 

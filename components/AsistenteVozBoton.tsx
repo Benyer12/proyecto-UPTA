@@ -67,8 +67,14 @@ export default function AsistenteVozBoton({
   const [soportaMic, setSoportaMic] = useState(false);
 
   const recRef = useRef<EscucharVozHandle | null>(null);
+  const micDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoReadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avisoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAutoKeyRef = useRef<string | null>(null);
+  const opcionesVozRef = useRef(opcionesVoz);
+  opcionesVozRef.current = opcionesVoz;
+  const onSeleccionarPorVozRef = useRef(onSeleccionarPorVoz);
+  onSeleccionarPorVozRef.current = onSeleccionarPorVoz;
 
   useEffect(() => {
     setSoportaVoz(isSpeechSynthesisSupported());
@@ -84,6 +90,8 @@ export default function AsistenteVozBoton({
       window.removeEventListener('universo-voice-auto-read-change', onSyncAuto);
       detenerVoz();
       recRef.current?.stop();
+      if (micDelayTimerRef.current) clearTimeout(micDelayTimerRef.current);
+      if (autoReadTimerRef.current) clearTimeout(autoReadTimerRef.current);
       if (avisoTimerRef.current) clearTimeout(avisoTimerRef.current);
     };
   }, []);
@@ -122,10 +130,12 @@ export default function AsistenteVozBoton({
 
   // Lectura automática cuando cambia la pregunta o explicación (si el niño activó Auto)
   useEffect(() => {
-    if (!autoRead || !soportaVoz || !autoReadKey || !textoParaLeer.trim()) return;
+    if (!autoRead || !soportaVoz || !autoReadKey || !textoParaLeer.trim() || escuchando) return;
     if (lastAutoKeyRef.current === autoReadKey) return;
     lastAutoKeyRef.current = autoReadKey;
-    const t = setTimeout(() => {
+    if (autoReadTimerRef.current) clearTimeout(autoReadTimerRef.current);
+    autoReadTimerRef.current = setTimeout(() => {
+      autoReadTimerRef.current = null;
       hablarTexto(textoParaLeer, {
         modo,
         onStart: () => setHablando(true),
@@ -133,8 +143,13 @@ export default function AsistenteVozBoton({
         onError: () => setHablando(false),
       });
     }, 200);
-    return () => clearTimeout(t);
-  }, [autoRead, soportaVoz, autoReadKey, textoParaLeer, modo]);
+    return () => {
+      if (autoReadTimerRef.current) {
+        clearTimeout(autoReadTimerRef.current);
+        autoReadTimerRef.current = null;
+      }
+    };
+  }, [autoRead, soportaVoz, autoReadKey, textoParaLeer, modo, escuchando]);
 
   // Atajo de teclado V para leer/detener la pregunta en voz alta
   useEffect(() => {
@@ -168,38 +183,80 @@ export default function AsistenteVozBoton({
   };
 
   const handleResponderPorVoz = () => {
-    if (disabledVozInput || !opcionesVoz || opcionesVoz.length === 0 || !onSeleccionarPorVoz) return;
+    const opcionesActuales = opcionesVozRef.current;
+    if (disabledVozInput || !opcionesActuales || opcionesActuales.length === 0 || !onSeleccionarPorVozRef.current) return;
+
     if (escuchando) {
+      if (micDelayTimerRef.current) {
+        clearTimeout(micDelayTimerRef.current);
+        micDelayTimerRef.current = null;
+      }
       recRef.current?.stop();
+      recRef.current = null;
       setEscuchando(false);
+      setAvisoVoz(null);
       return;
     }
 
+    // 1. Apagar INMEDIATAMENTE al asistente de voz (IA) y cualquier temporizador pendiente
+    const estabaHablando = hablando;
+    if (autoReadTimerRef.current) {
+      clearTimeout(autoReadTimerRef.current);
+      autoReadTimerRef.current = null;
+    }
+    if (micDelayTimerRef.current) {
+      clearTimeout(micDelayTimerRef.current);
+      micDelayTimerRef.current = null;
+    }
+    detenerVoz();
+    setHablando(false);
+
+    // 2. Activar estado de escucha y dar un respiro breve (180ms) si la IA estaba hablando
+    // para que el canal de audio del sistema quede 100% libre y el micrófono capture tu voz limpia
     setEscuchando(true);
     setAvisoVoz('¡Te escucho! Di tu respuesta o el número de opción...');
-    recRef.current = iniciarReconocimientoVoz({
-      opciones: opcionesVoz,
-      onMatch: (idx, transcript) => {
+
+    const arrancarMicrofono = () => {
+      micDelayTimerRef.current = null;
+      const lista = opcionesVozRef.current;
+      if (!lista || lista.length === 0) {
         setEscuchando(false);
-        onSeleccionarPorVoz(idx, transcript);
-        mostrarAvisoTemporal(`¡Súper! Escuché "${transcript}" → Opción ${idx + 1} seleccionada.`);
-      },
-      onNoMatch: (transcript) => {
-        setEscuchando(false);
-        mostrarAvisoTemporal(
-          transcript
-            ? `Escuché "${transcript}". Intenta decir la palabra exacta o "opción 1, 2, 3 o 4".`
-            : 'No pude reconocer una opción. ¡Habla fuerte y claro!',
-        );
-      },
-      onError: (msg) => {
-        setEscuchando(false);
-        mostrarAvisoTemporal(msg);
-      },
-      onEnd: () => {
-        setEscuchando(false);
-      },
-    });
+        return;
+      }
+      recRef.current = iniciarReconocimientoVoz({
+        opciones: lista,
+        onMatch: (idx, transcript) => {
+          setEscuchando(false);
+          recRef.current = null;
+          onSeleccionarPorVozRef.current?.(idx, transcript);
+          mostrarAvisoTemporal(`¡Súper! Escuché "${transcript}" → Opción ${idx + 1} seleccionada.`);
+        },
+        onNoMatch: (transcript) => {
+          setEscuchando(false);
+          recRef.current = null;
+          mostrarAvisoTemporal(
+            transcript
+              ? `Escuché "${transcript}". Intenta decir la palabra exacta o "opción 1, 2, 3 o 4".`
+              : 'No pude reconocer una opción. ¡Habla fuerte y claro!',
+          );
+        },
+        onError: (msg) => {
+          setEscuchando(false);
+          recRef.current = null;
+          mostrarAvisoTemporal(msg);
+        },
+        onEnd: () => {
+          setEscuchando(false);
+          recRef.current = null;
+        },
+      });
+    };
+
+    if (estabaHablando) {
+      micDelayTimerRef.current = setTimeout(arrancarMicrofono, 180);
+    } else {
+      arrancarMicrofono();
+    }
   };
 
   const palette =
