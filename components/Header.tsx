@@ -14,6 +14,7 @@ import {
 } from '../lib/offline-sync';
 import { LEGAL_DOCUMENTS_LIST } from '../lib/legal-documents';
 import { openLegalPdf, recordRegistrationLegalConsent } from '../lib/legal-consent';
+import { openInteractiveTutorial } from '../lib/tutorial-demo';
 import LiquidGlassToast, {
   type LiquidGlassToastData,
 } from '../app/components/LiquidGlassToast';
@@ -519,7 +520,7 @@ export default function Header() {
     const handleClick = (e: MouseEvent) => {
       if (
         (e.target as HTMLElement | null)?.closest(
-          '[data-liquid-toast="true"], [data-pdfslick-modal="true"], [data-legal-modal="true"]',
+          '[data-liquid-toast="true"], [data-pdfslick-modal="true"], [data-legal-modal="true"], [data-tutorial-modal="true"]',
         )
       ) {
         return;
@@ -830,6 +831,20 @@ export default function Header() {
                 </button>
               )}
 
+              <GlassTooltip label="Tutorial interactivo" placement="bottom">
+                <button
+                  type="button"
+                  onClick={openInteractiveTutorial}
+                  aria-label="Abrir tutorial interactivo"
+                  className="hidden sm:inline-flex items-center justify-center w-[38px] h-[38px] rounded-full border border-[#67E8F9]/35 bg-[#060a18]/[0.45] text-[#67E8F9] hover:text-white hover:bg-white/[0.12] transition-colors shrink-0 cursor-pointer"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" className="w-[18px] h-[18px]" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M10 8.6L16 12L10 15.4V8.6Z" fill="currentColor" />
+                  </svg>
+                </button>
+              </GlassTooltip>
+
               {/* Único botón de Configuración (engranaje mecánico) en el panel superior */}
               <GlassTooltip label="Configuración" placement="bottom">
                 <Link
@@ -943,6 +958,20 @@ export default function Header() {
                   )}
                 </>
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openInteractiveTutorial();
+                }}
+                className="min-h-[44px] flex items-center gap-2 text-sm font-semibold text-[#67E8F9] hover:text-white px-3.5 py-2 rounded-xl hover:bg-white/[0.07] transition-all cursor-pointer text-left"
+              >
+                <svg viewBox="0 0 24 24" fill="none" className="w-4 h-4 shrink-0" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M10 8.6L16 12L10 15.4V8.6Z" fill="currentColor" />
+                </svg>
+                <span>Tutorial interactivo</span>
+              </button>
               <Link
                 href="/configuracion"
                 onClick={() => setMobileMenuOpen(false)}

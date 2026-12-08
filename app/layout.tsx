@@ -9,6 +9,7 @@ import Header from '../components/Header';
 import { FuelGlobalGuard } from '../components/FuelBadge';
 import CookieConsentBanner from '../components/CookieConsentBanner';
 import LegalPdfViewerHost from '../components/LegalPdfViewerHost';
+import { InteractiveTutorialModalHost } from '../components/InteractiveTutorial';
 import MotionProvider from './components/MotionProvider';
 
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-sans' });
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <main className="pt-20">{children}</main>
           <CookieConsentBanner />
           <LegalPdfViewerHost />
+          <InteractiveTutorialModalHost />
         </MotionProvider>
       </body>
     </html>

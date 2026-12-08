@@ -1,5 +1,9 @@
 import Link from 'next/link';
 import { LiquidGlass } from '@/components/ui/glasscn/liquid-glass';
+import {
+  InteractiveTutorialEmbed,
+  TutorialTriggerButton,
+} from '@/components/InteractiveTutorial';
 import { KEYBOARD_SHORTCUTS_GUIDE } from '@/lib/config/navigation-config';
 
 const STEPS = [
@@ -350,12 +354,28 @@ export default function HowToPlayPage() {
             </p>
           </div>
 
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-white/90 transition-colors shrink-0 self-start md:self-auto"
-          >
-            Ir a jugar ahora →
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 shrink-0 self-start md:self-auto">
+            <TutorialTriggerButton label="Ver en pantalla completa" />
+            <Link
+              href="/"
+              className="inline-flex items-center justify-center rounded-full bg-white text-black px-6 py-3 text-sm font-bold hover:bg-white/90 transition-colors shrink-0"
+            >
+              Ir a jugar ahora →
+            </Link>
+          </div>
+        </section>
+
+        {/* Tutorial interactivo embebido */}
+        <section id="tutorial-interactivo" aria-labelledby="tutorial-demo-heading" className="space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <h2 id="tutorial-demo-heading" className="text-xl sm:text-2xl font-bold text-white">
+              Tutorial interactivo
+            </h2>
+            <span className="text-xs font-semibold uppercase tracking-wider text-[#67E8F9]/80">
+              Guía visual en vivo
+            </span>
+          </div>
+          <InteractiveTutorialEmbed />
         </section>
 
         {/* 1. 4 Pasos gráficos */}

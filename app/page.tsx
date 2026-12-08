@@ -10,6 +10,7 @@ import { useThemeStore } from '../lib/theme-store';
 import { playStep } from '../lib/sound-engine';
 import { LEGAL_DOCUMENTS_LIST } from '../lib/legal-documents';
 import { openCookiePreferences, openLegalPdf } from '../lib/legal-consent';
+import { openInteractiveTutorial } from '../lib/tutorial-demo';
 
 interface PlanetShowcase {
   id: number;
@@ -242,7 +243,7 @@ export default function Home() {
                 cortos y aprende a tu ritmo.
               </p>
 
-              <div className="flex flex-col sm:flex-row gap-3.5 pt-1">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3.5 pt-1">
                 <Link
                   href="/dashboard"
                   className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full bg-white px-7 text-sm font-semibold text-black transition-all hover:bg-white/90 shadow-[0_0_24px_rgba(103,232,249,0.34)]"
@@ -258,6 +259,18 @@ export default function Home() {
                     />
                   </svg>
                 </Link>
+
+                <button
+                  type="button"
+                  onClick={openInteractiveTutorial}
+                  className="min-h-[48px] inline-flex items-center justify-center gap-2 rounded-full border border-[#67E8F9]/45 bg-[#67E8F9]/15 hover:bg-[#67E8F9]/25 px-6 text-sm font-semibold text-[#67E8F9] transition-colors cursor-pointer"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" className="size-4 shrink-0" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.8" />
+                    <path d="M10 8.6L16 12L10 15.4V8.6Z" fill="currentColor" />
+                  </svg>
+                  <span>Ver tutorial</span>
+                </button>
 
                 <LiquidGlass
                   blur={2}
@@ -615,6 +628,42 @@ export default function Home() {
             </LiquidGlass>
           ))}
         </div>
+
+        <LiquidGlass
+          blur={2}
+          refraction={20}
+          bezel={0.36}
+          saturation={1.65}
+          className="mwg-scroll-reveal rounded-2xl bg-[#050a18]/[0.42] border-[#67E8F9]/30 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
+          <div className="space-y-1">
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#67E8F9]">
+              Tutorial interactivo · Recorrido guiado
+            </div>
+            <p className="text-sm text-white/80">
+              Mira paso a paso cómo elegir un planeta, lanzar el dado y responder misiones en la plataforma.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={openInteractiveTutorial}
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-full border border-[#67E8F9]/45 bg-[#67E8F9]/15 hover:bg-[#67E8F9]/25 px-5 text-xs sm:text-sm font-bold text-[#67E8F9] transition-colors cursor-pointer"
+            >
+              <svg viewBox="0 0 24 24" fill="none" className="size-4 shrink-0" aria-hidden="true">
+                <circle cx="12" cy="12" r="9.25" stroke="currentColor" strokeWidth="1.8" />
+                <path d="M10 8.6L16 12L10 15.4V8.6Z" fill="currentColor" />
+              </svg>
+              <span>Abrir tutorial</span>
+            </button>
+            <Link
+              href="/how-to-play"
+              className="min-h-[42px] inline-flex items-center justify-center rounded-full border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-5 text-xs sm:text-sm font-semibold text-white/85 hover:text-white transition-colors"
+            >
+              Ver guía completa →
+            </Link>
+          </div>
+        </LiquidGlass>
       </section>
 
       {/* ════════════════════ 4. PIE DE PÁGINA INSTITUCIONAL ════════════════════ */}
@@ -637,6 +686,13 @@ export default function Home() {
               <Link href="/how-to-play" className="hover:text-white transition-colors">
                 Cómo jugar
               </Link>
+              <button
+                type="button"
+                onClick={openInteractiveTutorial}
+                className="hover:text-white transition-colors cursor-pointer"
+              >
+                Tutorial
+              </button>
               <Link href="/dashboard" className="hover:text-white transition-colors">
                 Mi espacio
               </Link>
