@@ -50,6 +50,18 @@ export function stripControlAndHtml(input: unknown, maxLen: number): string {
   return str.slice(0, maxLen);
 }
 
+const SQL_INJECTION_PATTERN =
+  /(\b(union\s+select|select\s+.*\s+from|insert\s+into|update\s+.*\s+set|delete\s+from|drop\s+(table|database)|alter\s+table|exec(\s|\()+|xp_cmdshell)\b|--|\/\*|\*\/|;\s*(select|drop|delete|insert|update)|'\s*or\s+'?\d+'?\s*=\s*'?\d+)/i;
+
+export function hasSqlInjectionPattern(input: unknown): boolean {
+  if (typeof input !== 'string') return false;
+  return SQL_INJECTION_PATTERN.test(input);
+}
+
+export function sanitizeSqlLikeWildcards(input: string): string {
+  return input.replace(/[%_\\]/g, '\\$&');
+}
+
 export interface ValidatedLoginInput {
   usuario: string;
   contrasena: string;
@@ -64,7 +76,12 @@ export function validateLoginInput(body: Record<string, unknown>): ValidationRes
         ? body.password
         : '';
 
-  if (usuario.length < 2 || usuario.length > 64 || /\s/.test(usuario)) {
+  if (
+    usuario.length < 2 ||
+    usuario.length > 64 ||
+    /\s/.test(usuario) ||
+    hasSqlInjectionPattern(usuario)
+  ) {
     return {
       ok: false,
       error: 'El nombre de usuario debe tener entre 2 y 64 caracteres sin espacios.',
