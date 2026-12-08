@@ -4,8 +4,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { LiquidGlass } from './ui/glasscn/liquid-glass';
 import { OrbitalSpinner } from './ui/PanelSkeletons';
+import { useThemeStore } from '../lib/theme-store';
 import {
   OPEN_TUTORIAL_MODAL_EVENT,
   openInteractiveTutorial,
@@ -23,25 +23,42 @@ function PlayIcon({ className = 'w-4 h-4' }: { className?: string }) {
 }
 
 export function InteractiveTutorialEmbed() {
+  const theme = useThemeStore((s) => s.theme);
+  const isLight = theme === 'light';
   const [loaded, setLoaded] = useState(false);
 
+  useEffect(() => {
+    if (loaded) return;
+    const timer = setTimeout(() => {
+      setLoaded(true);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [loaded]);
+
   return (
-    <LiquidGlass
-      blur={4}
-      refraction={14}
-      bezel={0.26}
-      className="rounded-3xl border border-[#67E8F9]/30 bg-[#050a18]/[0.48] p-4 sm:p-6 space-y-4"
+    <div
+      className={
+        isLight
+          ? 'rounded-3xl border border-sky-600/25 bg-white/95 shadow-[0_20px_50px_-22px_rgba(15,23,42,0.18)] p-4 sm:p-6 space-y-4'
+          : 'rounded-3xl border border-[#67E8F9]/35 bg-[#07111e]/95 shadow-[0_24px_70px_-24px_rgba(0,0,0,0.85)] p-4 sm:p-6 space-y-4'
+      }
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#67E8F9]/35 bg-[#67E8F9]/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#67E8F9]">
+          <span
+            className={
+              isLight
+                ? 'inline-flex items-center gap-1.5 rounded-full border border-sky-600/30 bg-sky-50 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-sky-700'
+                : 'inline-flex items-center gap-1.5 rounded-full border border-[#67E8F9]/35 bg-[#67E8F9]/10 px-3 py-1 font-mono text-[11px] font-bold uppercase tracking-wider text-[#67E8F9]'
+            }
+          >
             <PlayIcon className="w-3.5 h-3.5" />
             <span>Demo interactiva · Paso a paso</span>
           </span>
-          <h3 className="text-lg sm:text-xl font-bold text-white">
+          <h3 className={`text-lg sm:text-xl font-bold ${isLight ? 'text-slate-900' : 'text-white'}`}>
             Recorrido interactivo de la plataforma
           </h3>
-          <p className="text-xs sm:text-sm text-white/70">
+          <p className={`text-xs sm:text-sm ${isLight ? 'text-slate-600' : 'text-white/70'}`}>
             Haz clic en los pasos guiados para explorar cómo navegar por los planetas y jugar.
           </p>
         </div>
@@ -50,7 +67,11 @@ export function InteractiveTutorialEmbed() {
           <button
             type="button"
             onClick={openInteractiveTutorial}
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#67E8F9]/40 bg-[#67E8F9]/15 hover:bg-[#67E8F9]/25 px-4 py-1.5 text-xs font-bold text-[#67E8F9] transition-colors cursor-pointer"
+            className={
+              isLight
+                ? 'min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-sky-600/35 bg-sky-50 hover:bg-sky-100 px-4 py-1.5 text-xs font-bold text-sky-700 transition-colors cursor-pointer'
+                : 'min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-[#67E8F9]/40 bg-[#67E8F9]/15 hover:bg-[#67E8F9]/25 px-4 py-1.5 text-xs font-bold text-[#67E8F9] transition-colors cursor-pointer'
+            }
           >
             <PlayIcon className="w-3.5 h-3.5" />
             <span>Pantalla completa</span>
@@ -59,14 +80,22 @@ export function InteractiveTutorialEmbed() {
             href={SUPADEMO_DIRECT_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] px-4 py-1.5 text-xs font-semibold text-white/85 hover:text-white transition-colors no-underline"
+            className={
+              isLight
+                ? 'min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-slate-900/15 bg-slate-100 hover:bg-slate-200 px-4 py-1.5 text-xs font-semibold text-slate-800 transition-colors no-underline'
+                : 'min-h-[38px] inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/[0.12] px-4 py-1.5 text-xs font-semibold text-white/85 hover:text-white transition-colors no-underline'
+            }
           >
             <span>Abrir en pestaña nueva ↗</span>
           </a>
         </div>
       </div>
 
-      <div className="relative w-full aspect-video rounded-2xl overflow-hidden border border-white/15 bg-[#040814]">
+      <div
+        className={`relative w-full aspect-[16/10] sm:aspect-video min-h-[360px] rounded-2xl overflow-hidden border bg-[#040814] ${
+          isLight ? 'border-slate-900/15' : 'border-white/15'
+        }`}
+      >
         {!loaded && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#040814]/90">
             <OrbitalSpinner size="lg" label="Cargando tutorial interactivo..." />
@@ -75,7 +104,6 @@ export function InteractiveTutorialEmbed() {
         <iframe
           src={SUPADEMO_EMBED_URL}
           title="Tutorial interactivo de Universo del Conocimiento"
-          loading="lazy"
           allow="clipboard-write; fullscreen"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
@@ -83,7 +111,7 @@ export function InteractiveTutorialEmbed() {
           className="absolute inset-0 h-full w-full border-0"
         />
       </div>
-    </LiquidGlass>
+    </div>
   );
 }
 
@@ -113,6 +141,8 @@ const emptySubscribe = () => () => {};
 
 export function InteractiveTutorialModalHost() {
   const prefersReducedMotion = useReducedMotion();
+  const theme = useThemeStore((s) => s.theme);
+  const isLight = theme === 'light';
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -132,6 +162,14 @@ export function InteractiveTutorialModalHost() {
       window.removeEventListener(OPEN_TUTORIAL_MODAL_EVENT, handleOpen);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen || loaded) return;
+    const timer = setTimeout(() => {
+      setLoaded(true);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [isOpen, loaded]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -162,32 +200,50 @@ export function InteractiveTutorialModalHost() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="tutorial-modal-title"
-          initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0 }}
+          initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setIsOpen(false);
-          }}
-          className="fixed inset-0 z-[215] flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-6"
+          transition={{ duration: prefersReducedMotion ? 0 : 0.18 }}
+          className="fixed inset-0 z-[215] flex items-center justify-center p-3 sm:p-6"
         >
-          <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.97, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: 8 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="liquid-glass-modal relative flex flex-col w-full max-w-6xl h-[86vh] max-h-[820px] rounded-3xl border border-white/20 overflow-hidden shadow-[0_28px_90px_-15px_rgba(0,0,0,0.85)]"
+          <div
+            aria-hidden="true"
+            onClick={() => setIsOpen(false)}
+            className="fixed inset-0 bg-black/80"
+          />
+
+          <div
+            className={
+              isLight
+                ? 'relative z-10 flex flex-col w-full max-w-6xl h-[86vh] max-h-[820px] rounded-3xl border border-slate-900/15 bg-white overflow-hidden shadow-[0_28px_80px_-18px_rgba(15,23,42,0.28)]'
+                : 'relative z-10 flex flex-col w-full max-w-6xl h-[86vh] max-h-[820px] rounded-3xl border border-white/20 bg-[#07111e] overflow-hidden shadow-[0_28px_90px_-15px_rgba(0,0,0,0.88)]'
+            }
           >
-            <header className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b border-white/12 bg-white/[0.04] shrink-0">
+            <header
+              className={`flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5 border-b shrink-0 ${
+                isLight ? 'border-slate-900/10 bg-slate-50' : 'border-white/12 bg-white/[0.04]'
+              }`}
+            >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#67E8F9]/40 bg-[#67E8F9]/15 text-[#67E8F9] shrink-0">
+                <span
+                  className={
+                    isLight
+                      ? 'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-600/30 bg-sky-50 text-sky-700 shrink-0'
+                      : 'inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#67E8F9]/40 bg-[#67E8F9]/15 text-[#67E8F9] shrink-0'
+                  }
+                >
                   <PlayIcon className="w-5 h-5" />
                 </span>
                 <div className="min-w-0">
-                  <h2 id="tutorial-modal-title" className="text-sm sm:text-base font-bold text-white truncate">
+                  <h2
+                    id="tutorial-modal-title"
+                    className={`text-sm sm:text-base font-bold truncate ${
+                      isLight ? 'text-slate-900' : 'text-white'
+                    }`}
+                  >
                     Tutorial interactivo
                   </h2>
-                  <p className="text-xs text-white/65 truncate">
+                  <p className={`text-xs truncate ${isLight ? 'text-slate-600' : 'text-white/65'}`}>
                     Recorrido guiado por Universo del Conocimiento
                   </p>
                 </div>
@@ -197,7 +253,11 @@ export function InteractiveTutorialModalHost() {
                 <Link
                   href="/how-to-play"
                   onClick={() => setIsOpen(false)}
-                  className="min-h-[34px] inline-flex items-center rounded-full border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-3.5 py-1 text-xs font-semibold text-white/85 hover:text-white transition-colors no-underline"
+                  className={
+                    isLight
+                      ? 'min-h-[34px] inline-flex items-center rounded-full border border-slate-900/15 bg-white hover:bg-slate-100 px-3.5 py-1 text-xs font-semibold text-slate-800 transition-colors no-underline'
+                      : 'min-h-[34px] inline-flex items-center rounded-full border border-white/15 bg-white/[0.05] hover:bg-white/[0.12] px-3.5 py-1 text-xs font-semibold text-white/85 hover:text-white transition-colors no-underline'
+                  }
                 >
                   Ver guía escrita
                 </Link>
@@ -205,7 +265,11 @@ export function InteractiveTutorialModalHost() {
                   href={SUPADEMO_DIRECT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[34px] inline-flex items-center rounded-full border border-[#67E8F9]/35 bg-[#67E8F9]/12 hover:bg-[#67E8F9]/22 px-3.5 py-1 text-xs font-semibold text-[#67E8F9] transition-colors no-underline"
+                  className={
+                    isLight
+                      ? 'min-h-[34px] inline-flex items-center rounded-full border border-sky-600/35 bg-sky-50 hover:bg-sky-100 px-3.5 py-1 text-xs font-semibold text-sky-700 transition-colors no-underline'
+                      : 'min-h-[34px] inline-flex items-center rounded-full border border-[#67E8F9]/35 bg-[#67E8F9]/12 hover:bg-[#67E8F9]/22 px-3.5 py-1 text-xs font-semibold text-[#67E8F9] transition-colors no-underline'
+                  }
                 >
                   Abrir aparte ↗
                 </a>
@@ -213,7 +277,11 @@ export function InteractiveTutorialModalHost() {
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="Cerrar tutorial interactivo"
-                  className="w-9 h-9 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/[0.15] flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer text-sm font-bold"
+                  className={
+                    isLight
+                      ? 'w-9 h-9 rounded-full border border-slate-900/15 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700 hover:text-slate-950 transition-colors cursor-pointer text-sm font-bold'
+                      : 'w-9 h-9 rounded-full border border-white/15 bg-white/[0.06] hover:bg-white/[0.15] flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer text-sm font-bold'
+                  }
                 >
                   ✕
                 </button>
@@ -236,7 +304,7 @@ export function InteractiveTutorialModalHost() {
                 className="w-full h-full border-0"
               />
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>,

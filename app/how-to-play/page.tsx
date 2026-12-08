@@ -336,7 +336,7 @@ function BoardFlowDiagram() {
 
 export default function HowToPlayPage() {
   return (
-    <div className="min-h-screen px-5 sm:px-8 lg:px-12 py-12 sm:py-16">
+    <div className="relative z-10 min-h-screen px-5 sm:px-8 lg:px-12 py-12 sm:py-16">
       <div className="max-w-5xl mx-auto space-y-12">
         {/* Cabecera visual */}
         <section className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-white/10">
@@ -366,7 +366,7 @@ export default function HowToPlayPage() {
         </section>
 
         {/* Tutorial interactivo embebido */}
-        <section id="tutorial-interactivo" aria-labelledby="tutorial-demo-heading" className="space-y-4">
+        <section id="tutorial-interactivo" aria-labelledby="tutorial-demo-heading" className="scroll-mt-24 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <h2 id="tutorial-demo-heading" className="text-xl sm:text-2xl font-bold text-white">
               Tutorial interactivo
