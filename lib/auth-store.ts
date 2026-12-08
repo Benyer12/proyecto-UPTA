@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { verificarCredenciales, registrarUsuario } from './auth-service';
+import { supabase } from './powersync-connector';
 import type { LoginData, RegisterData } from '../shared/types';
 
 interface LoginErrorInfo {
-  code?: 'INACTIVE_ACCOUNT' | 'INVALID_CREDENTIALS' | 'NOT_FOUND' | 'ERROR';
+  code?: 'INACTIVE_ACCOUNT' | 'INVALID_CREDENTIALS' | 'NOT_FOUND' | 'RATE_LIMITED' | 'ERROR';
   message: string;
   usuarioNombre?: string;
   usuarioRol?: string;
@@ -64,7 +65,7 @@ export const useAuthStore = create<AuthState>()(
               role: resultado.usuario.role || 'student',
               correo: resultado.usuario.correo,
             },
-            token: 'token-local-simulado',
+            token: resultado.offlineMode ? 'offline-local-session' : 'http-only-session',
             lastLoginError: null,
           });
           return true;
@@ -107,6 +108,13 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         set({ user: null, token: null, lastLoginError: null });
+        if (typeof window !== 'undefined') {
+          void fetch('/api/auth/logout', {
+            method: 'POST',
+            credentials: 'same-origin',
+          }).catch(() => {});
+        }
+        void supabase.auth.signOut().catch(() => {});
       },
 
       clearLoginError: () => {

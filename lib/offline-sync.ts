@@ -748,9 +748,25 @@ async function cacheUsuariosInLocal(rows: LocalUsuarioRow[]) {
   const pendingTables = await getPendingTablesSet();
   if (pendingTables.has('usuarios')) return;
 
+  const existingVerifiers = new Map<string, string>();
+  try {
+    const prevRows = await db.getAll<{ id: string; contrasena: string }>(
+      'SELECT id, contrasena FROM local_usuarios',
+    );
+    for (const r of prevRows) {
+      if (typeof r.contrasena === 'string' && r.contrasena.startsWith('sha256:')) {
+        existingVerifiers.set(String(r.id), r.contrasena);
+      }
+    }
+  } catch {}
+
   await db.writeTransaction(async (tx) => {
     await tx.execute('DELETE FROM local_usuarios');
     for (const u of rows) {
+      const safeVerifier =
+        typeof u.contrasena === 'string' && u.contrasena.startsWith('sha256:')
+          ? u.contrasena
+          : existingVerifiers.get(String(u.id)) || u.contrasena || '';
       await tx.execute(
         'INSERT INTO local_usuarios (id, nombre, correo, usuario, contrasena, role, status) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [
@@ -758,7 +774,7 @@ async function cacheUsuariosInLocal(rows: LocalUsuarioRow[]) {
           u.nombre || '',
           u.correo || '',
           u.usuario || '',
-          u.contrasena || '',
+          safeVerifier,
           u.role || 'student',
           u.status === false ? 0 : 1,
         ],
@@ -961,6 +977,48 @@ export async function sincronizarAlIniciarSesion(usuarioNube: Record<string, any
 
 /* ════════════════════════ AUTH OFFLINE ════════════════════════ */
 
+const OFFLINE_LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const OFFLINE_LOGIN_MAX_FAILURES = 5;
+const offlineLoginFailures = new Map<string, { timestamps: number[]; blockedUntil: number }>();
+
+export async function hashOfflineVerifier(
+  usuario: string,
+  contrasena: string,
+): Promise<string> {
+  const input = `${usuario.trim().toLowerCase()}:${contrasena}`;
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const data = new TextEncoder().encode(input);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const bytes = Array.from(new Uint8Array(hashBuffer));
+    const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
+    return `sha256:${hex}`;
+  }
+  return '';
+}
+
+function checkOfflineLoginLimit(cleanUser: string): number {
+  const now = Date.now();
+  const entry = offlineLoginFailures.get(cleanUser);
+  if (!entry) return 0;
+  entry.timestamps = entry.timestamps.filter((t) => now - t < OFFLINE_LOGIN_WINDOW_MS);
+  if (entry.blockedUntil > now) {
+    return Math.max(1, Math.ceil((entry.blockedUntil - now) / 1000));
+  }
+  entry.blockedUntil = 0;
+  return 0;
+}
+
+function recordOfflineLoginFailure(cleanUser: string): void {
+  const now = Date.now();
+  const entry = offlineLoginFailures.get(cleanUser) ?? { timestamps: [], blockedUntil: 0 };
+  entry.timestamps = entry.timestamps.filter((t) => now - t < OFFLINE_LOGIN_WINDOW_MS);
+  entry.timestamps.push(now);
+  if (entry.timestamps.length >= OFFLINE_LOGIN_MAX_FAILURES) {
+    entry.blockedUntil = now + OFFLINE_LOGIN_WINDOW_MS;
+  }
+  offlineLoginFailures.set(cleanUser, entry);
+}
+
 export async function verificarCredencialesLocalOffline(
   usuario: string,
   contrasena: string,
@@ -968,14 +1026,24 @@ export async function verificarCredencialesLocalOffline(
   | { success: true; usuario: LocalUsuarioRow }
   | {
       success: false;
-      code: 'INACTIVE_ACCOUNT' | 'INVALID_CREDENTIALS' | 'NOT_FOUND';
+      code: 'INACTIVE_ACCOUNT' | 'INVALID_CREDENTIALS' | 'NOT_FOUND' | 'RATE_LIMITED';
       message: string;
       usuarioNombre?: string;
       usuarioRol?: string;
     }
 > {
-  const db = await asegurarPowerSyncListo();
   const cleanUser = usuario.trim().toLowerCase();
+  const retryAfter = checkOfflineLoginLimit(cleanUser);
+  if (retryAfter > 0) {
+    const mins = Math.max(1, Math.ceil(retryAfter / 60));
+    return {
+      success: false,
+      code: 'RATE_LIMITED',
+      message: `Demasiados intentos fallidos sin conexión. Espera ${mins} ${mins === 1 ? 'minuto' : 'minutos'}.`,
+    };
+  }
+
+  const db = await asegurarPowerSyncListo();
 
   if (!db) {
     return {
@@ -1003,6 +1071,7 @@ export async function verificarCredencialesLocalOffline(
   }
 
   if (!found) {
+    recordOfflineLoginFailure(cleanUser);
     return {
       success: false,
       code: 'NOT_FOUND',
@@ -1021,13 +1090,33 @@ export async function verificarCredencialesLocalOffline(
     };
   }
 
-  if (String(found.contrasena || '') !== contrasena) {
+  const storedVerifier = String(found.contrasena || '');
+  let passwordMatches = false;
+
+  if (storedVerifier.startsWith('sha256:')) {
+    const computed = await hashOfflineVerifier(found.usuario || cleanUser, contrasena);
+    passwordMatches = Boolean(computed) && computed === storedVerifier;
+  } else if (storedVerifier.startsWith('$2')) {
+    return {
+      success: false,
+      code: 'INVALID_CREDENTIALS',
+      message:
+        'Inicia sesión una vez con internet para habilitar la verificación sin conexión de esta cuenta.',
+    };
+  } else {
+    passwordMatches = storedVerifier !== '' && storedVerifier === contrasena;
+  }
+
+  if (!passwordMatches) {
+    recordOfflineLoginFailure(cleanUser);
     return {
       success: false,
       code: 'INVALID_CREDENTIALS',
       message: 'Contraseña incorrecta.',
     };
   }
+
+  offlineLoginFailures.delete(cleanUser);
 
   return {
     success: true,
@@ -1036,7 +1125,7 @@ export async function verificarCredencialesLocalOffline(
       nombre: found.nombre,
       correo: found.correo,
       usuario: found.usuario,
-      contrasena: found.contrasena,
+      contrasena: '',
       role: found.role || 'student',
       status: Number(found.status ?? 1) !== 0,
     },
@@ -1853,6 +1942,17 @@ export async function actualizarUsuarioHibrido(
       params.push(patch.status ? 1 : 0);
     }
     if (sets.length > 0) {
+      const ALLOWED_USER_UPDATE_CLAUSES = new Set([
+        'nombre = ?',
+        'usuario = ?',
+        'correo = ?',
+        'contrasena = ?',
+        'role = ?',
+        'status = ?',
+      ]);
+      if (!sets.every((clause) => ALLOWED_USER_UPDATE_CLAUSES.has(clause))) {
+        throw new Error('Columna de actualización no permitida en local_usuarios.');
+      }
       params.push(userId);
       await db.execute(
         `UPDATE local_usuarios SET ${sets.join(', ')} WHERE id = ?`,
@@ -2342,16 +2442,18 @@ export async function obtenerDatosMaestroHibrido(
 
         const idsList = Array.from(new Set(rels.map((r) => String(r.estudiante_id))));
 
-        if (idsList.length > 0) {
-          const placeholders = idsList.map(() => '?').join(', ');
+        const safeIdsList = idsList.slice(0, 500);
+
+        if (safeIdsList.length > 0) {
+          const placeholders = safeIdsList.map(() => '?').join(', ');
           const [matchedUsers, matchedProg] = await Promise.all([
             db.getAll<any>(
               `SELECT id, nombre, usuario, correo, role, status FROM local_usuarios WHERE role = 'student' AND id IN (${placeholders}) ORDER BY LOWER(nombre) ASC`,
-              idsList,
+              safeIdsList,
             ),
             db.getAll<any>(
               `SELECT id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible FROM local_progreso_usuario WHERE usuario_id IN (${placeholders})`,
-              idsList,
+              safeIdsList,
             ),
           ]);
 

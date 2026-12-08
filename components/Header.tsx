@@ -411,6 +411,46 @@ export default function Header() {
   const settingsInitialized = useSettingsStore((s) => s.initialized);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('auth') === 'required') {
+      setTab('login');
+      setIsOpen(true);
+      params.delete('auth');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!token || token === 'offline-local-session') return;
+    if (!hayConexionInternet()) return;
+    let cancelled = false;
+
+    const verificarCookieSesion = async () => {
+      try {
+        const res = await fetch('/api/auth/session', {
+          method: 'GET',
+          credentials: 'same-origin',
+        });
+        if (!res.ok) return;
+        const data = (await res.json().catch(() => null)) as {
+          authenticated?: boolean;
+        } | null;
+        if (!cancelled && data && data.authenticated === false) {
+          logout();
+        }
+      } catch {}
+    };
+
+    void verificarCookieSesion();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, logout]);
+
+  useEffect(() => {
     if (!settingsInitialized) {
       initSettings();
     }
@@ -604,8 +644,10 @@ export default function Header() {
             `Tu cuenta de ${rolLegible} se encuentra desactivada actualmente. Un administrador debe reactivarla para permitir el acceso.`,
           durationMs: 7500,
         });
+      } else if (err?.code === 'RATE_LIMITED' || err?.code === 'ERROR') {
+        setLoginError(err.message || 'No se pudo iniciar sesión en este momento.');
       } else {
-        setLoginError('Usuario o contraseña incorrectos.');
+        setLoginError(err?.message || 'Usuario o contraseña incorrectos.');
       }
     }
   };

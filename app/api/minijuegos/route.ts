@@ -6,6 +6,8 @@ import {
   type MinijuegosDatabase,
   type ProgresoMinijuegoUsuario,
 } from '../../../lib/minijuegos-types';
+import { getServerSession, requireAuth, requireSelfOrRole } from '../../../lib/server-rbac';
+import { safeParseJson, validateMinijuegoPostInput } from '../../../lib/server-validation';
 
 const DB_PATH = path.join(process.cwd(), 'data', 'minijuegos-db.json');
 
@@ -74,7 +76,15 @@ export async function GET(req: Request) {
   const userId = (searchParams.get('userId') || '').trim();
 
   const db = await leerBaseDatos();
-  const progresoUsuario = userId
+  const session = await getServerSession();
+  const canReadUserProgress =
+    Boolean(userId) &&
+    Boolean(session) &&
+    (String(session?.sub) === userId ||
+      session?.role === 'admin' ||
+      session?.role === 'tutor');
+
+  const progresoUsuario = canReadUserProgress
     ? db.progresoUsuarios[userId]?.juegos || {}
     : {};
 
@@ -89,22 +99,36 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const userId = String(body?.userId || '').trim();
-    const userName = String(body?.userName || 'Jugador').trim() || 'Jugador';
-    const role = String(body?.role || 'student').trim().toLowerCase();
-    const minijuegoId = String(body?.minijuegoId || '').trim();
-    const puntaje = Math.max(0, Math.floor(Number(body?.puntaje) || 0));
-    const detalleExtra = Math.max(0, Math.floor(Number(body?.detalleExtra) || 0));
-    const modo = String(body?.modo || 'arcade').trim();
-    const duracionSegundos = Math.max(0, Math.floor(Number(body?.duracionSegundos) || 0));
+    const auth = await requireAuth();
+    if (!auth.ok) {
+      return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+    }
 
-    if (!userId || !minijuegoId) {
+    const parsedBody = await safeParseJson<Record<string, unknown>>(req, 16384);
+    if (!parsedBody.ok) {
       return NextResponse.json(
-        { ok: false, error: 'Faltan userId o minijuegoId para guardar progreso.' },
-        { status: 400 },
+        { ok: false, error: parsedBody.error },
+        { status: parsedBody.status },
       );
     }
+
+    const validated = validateMinijuegoPostInput(parsedBody.data);
+    if (!validated.ok) {
+      return NextResponse.json({ ok: false, error: validated.error }, { status: 400 });
+    }
+
+    const { userId, minijuegoId, puntaje, detalleExtra, modo, duracionSegundos } = validated.data;
+
+    const ownership = await requireSelfOrRole(userId, ['admin']);
+    if (!ownership.ok) {
+      return NextResponse.json(
+        { ok: false, error: ownership.error },
+        { status: ownership.status },
+      );
+    }
+
+    const userName = auth.session.nombre || 'Jugador';
+    const role = auth.session.role;
 
     const db = await leerBaseDatos();
     const idxJuego = db.minijuegos.findIndex((m) => m.id === minijuegoId);

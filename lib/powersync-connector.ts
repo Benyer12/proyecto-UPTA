@@ -3,10 +3,9 @@ import type { PowerSyncDatabase } from '@powersync/web';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const supabaseUrl =
-  process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://lxwbytvbnytmtegdqtxc.supabase.co';
+  (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim() || 'https://placeholder.invalid';
 export const supabaseKey =
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx4d2J5dHZibnl0bXRlZ2RxdHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIwNzc3NTMsImV4cCI6MjA5NzY1Mzc1M30.oJvbAQwPgjZJrVi-YTKR4Ad1dumDnSUZED-kiNPnJqM';
+  (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim() || 'missing-anon-key';
 
 const globalForSupabase = globalThis as unknown as {
   __universoSupabaseClient?: SupabaseClient;
@@ -17,8 +16,7 @@ export const supabase =
 
 globalForSupabase.__universoSupabaseClient = supabase;
 
-const POWERSYNC_ENDPOINT =
-  process.env.NEXT_PUBLIC_POWERSYNC_URL || 'https://6a4c67b449dca2d8a4177d63.powersync.journeyapps.com';
+const POWERSYNC_ENDPOINT = (process.env.NEXT_PUBLIC_POWERSYNC_URL || '').trim();
 
 const ALLOWED_COLUMNS: Record<string, string[]> = {
   usuarios: ['nombre', 'usuario', 'correo', 'contrasena', 'role', 'status'],
@@ -52,6 +50,10 @@ export class AppSyncConnector implements PowerSyncBackendConnector {
   constructor(private db: PowerSyncDatabase) {}
 
   async fetchCredentials(): Promise<PowerSyncCredentials | null> {
+    if (!POWERSYNC_ENDPOINT) {
+      return null;
+    }
+
     const {
       data: { session },
     } = await supabase.auth.getSession();

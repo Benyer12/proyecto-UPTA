@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { getServerSession, requireAuth } from '../../../lib/server-rbac';
+import { safeParseJson, sanitizeTutorIaBody } from '../../../lib/server-validation';
 import {
   consultarGoogleGemini,
   crearPreguntaNuevaConIA,
@@ -499,6 +501,11 @@ export async function GET(request: Request) {
     (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim(),
   );
 
+  const session = await getServerSession();
+  const canViewReports = Boolean(
+    session && (session.role === 'tutor' || session.role === 'admin'),
+  );
+
   return NextResponse.json({
     ok: true,
     modelo: tieneGeminiKey ? 'gemini-4-hydrogen' : 'gemini-fallback-local',
@@ -506,27 +513,35 @@ export async function GET(request: Request) {
     archivoJson: 'data/preguntas-ia.json',
     totalPreguntas: filtradas.length,
     preguntas: filtradas,
-    ultimosReportes: memoriaReportesCache.slice(0, 25),
+    ultimosReportes: canViewReports ? memoriaReportesCache.slice(0, 25) : [],
   });
 }
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    const auth = await requireAuth();
+    if (!auth.ok) {
+      return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+    }
+
+    const parsedBody = await safeParseJson<Record<string, unknown>>(request, 131072);
+    if (!parsedBody.ok) {
+      return NextResponse.json(
+        { ok: false, error: parsedBody.error },
+        { status: parsedBody.status },
+      );
+    }
+
+    const safeBody = sanitizeTutorIaBody(parsedBody.data);
 
     // Acción 0: Precargar retos frescos creados por la IA al abrir un tablero (incluyendo Jefes Finales y todas las mecánicas de Letralia)
-    if (body?.action === 'preparar-tablero') {
-      const planeta: PlanetaTutorIA =
-        body.planeta === 'Letralia' || body.planeta === 'Naturae'
-          ? body.planeta
-          : 'Numérix';
-      const nivelNum = Number(body.nivelActual) || 1;
+    if (safeBody.action === 'preparar-tablero') {
+      const planeta: PlanetaTutorIA = safeBody.planeta;
+      const nivelNum = safeBody.nivelActual;
       const nivel: NivelDificultadIA =
         nivelNum <= 1 ? 1 : nivelNum >= 3 ? 3 : 2;
 
-      const evitarTextos = Array.isArray(body?.evitarTextos)
-        ? body.evitarTextos.map((x: unknown) => String(x))
-        : [];
+      const evitarTextos = safeBody.evitarTextos;
       const pack = await prepararRetosTableroConIA(planeta, nivel, evitarTextos);
 
       await sincronizarPreguntaEnArchivoPlaneta(
@@ -548,8 +563,8 @@ export async function POST(request: Request) {
     }
 
     // Acción 1: Crear un reto nuevo del Jefe Final de Numérix en vivo con la IA
-    if (body?.action === 'generar-boss-numerix') {
-      const nivelNum = Number(body.nivelActual) || 1;
+    if (safeBody.action === 'generar-boss-numerix') {
+      const nivelNum = safeBody.nivelActual;
       const nivel: NivelDificultadIA =
         nivelNum <= 1 ? 1 : nivelNum >= 3 ? 3 : 2;
 
@@ -571,12 +586,9 @@ export async function POST(request: Request) {
     }
 
     // Acción 2: Crear una pregunta nueva calibrada para un planeta (uso interno / tablero)
-    if (body?.action === 'generar-pregunta') {
-      const planeta: PlanetaTutorIA =
-        body.planeta === 'Letralia' || body.planeta === 'Naturae'
-          ? body.planeta
-          : 'Numérix';
-      const nivelNum = Number(body.nivelActual) || 1;
+    if (safeBody.action === 'generar-pregunta') {
+      const planeta: PlanetaTutorIA = safeBody.planeta;
+      const nivelNum = safeBody.nivelActual;
       const nivel: NivelDificultadIA =
         nivelNum <= 1 ? 1 : nivelNum >= 3 ? 3 : 2;
 
@@ -603,18 +615,17 @@ export async function POST(request: Request) {
     }
 
     // Acción 3: Diagnóstico grupal + Resumen IA de CADA estudiante + Datos listos para Reporte PDF
-    if (body?.action === 'reporte-profesor') {
-      const tutorNombre = String(body.tutorNombre || 'Docente');
-      const totalNiveles = Number(body.totalNiveles) || 12;
-      const estudiantes: Array<{
-        id?: string;
-        nombre: string;
-        usuario: string;
-        correo?: string;
-        nivelesCompletados: number;
-        estrellasTotales: number;
-        ultimaSesion: string | null;
-      }> = Array.isArray(body.estudiantes) ? body.estudiantes : [];
+    if (safeBody.action === 'reporte-profesor') {
+      if (auth.session.role !== 'tutor' && auth.session.role !== 'admin') {
+        return NextResponse.json(
+          { ok: false, error: 'Solo tutores o administradores pueden generar reportes pedagógicos.' },
+          { status: 403 },
+        );
+      }
+
+      const tutorNombre = safeBody.tutorNombre || auth.session.nombre || 'Docente';
+      const totalNiveles = safeBody.totalNiveles;
+      const estudiantes = safeBody.estudiantes;
 
       const totalEstudiantes = estudiantes.length;
       const totalEstrellas = estudiantes.reduce(
@@ -630,10 +641,7 @@ export async function POST(request: Request) {
           ? Number((totalEstrellas / totalEstudiantes).toFixed(1))
           : 0;
 
-      const estudianteObjetivoId =
-        typeof body.estudianteObjetivoId === 'string' && body.estudianteObjetivoId !== 'all'
-          ? body.estudianteObjetivoId
-          : null;
+      const estudianteObjetivoId = safeBody.estudianteObjetivoId;
 
       const estudiantesParaIA = estudianteObjetivoId
         ? estudiantes.filter((e) => String(e.id) === estudianteObjetivoId)
@@ -774,21 +782,19 @@ export async function POST(request: Request) {
 
     // Acción 4 (por defecto, usada en los tableros durante el juego y en Jefes Finales):
     const entrada: EntradaEvaluacionTutorIA = {
-      estudianteNombre: body?.estudianteNombre,
-      planeta: body?.planeta,
-      nivelActual: Number(body?.nivelActual) || 1,
-      esCorrecta: Boolean(body?.esCorrecta),
-      rachaAciertos: Number(body?.rachaAciertos) || 0,
-      aciertos: Number(body?.aciertos) || 0,
-      totalPreguntas: Number(body?.totalPreguntas) || 1,
-      preguntaActual: body?.preguntaActual,
-      respuestaEstudiante: body?.respuestaEstudiante,
-      respuestaCorrecta: body?.respuestaCorrecta,
-      consultaLibre: body?.consultaLibre,
-      modeloPreferido: body?.modeloPreferido,
-      evitarTextos: Array.isArray(body?.evitarTextos)
-        ? body.evitarTextos.map((x: unknown) => String(x))
-        : [],
+      estudianteNombre: safeBody.estudianteNombre || auth.session.nombre,
+      planeta: safeBody.planeta,
+      nivelActual: safeBody.nivelActual,
+      esCorrecta: safeBody.esCorrecta,
+      rachaAciertos: safeBody.rachaAciertos,
+      aciertos: safeBody.aciertos,
+      totalPreguntas: safeBody.totalPreguntas,
+      preguntaActual: safeBody.preguntaActual,
+      respuestaEstudiante: safeBody.respuestaEstudiante,
+      respuestaCorrecta: safeBody.respuestaCorrecta,
+      consultaLibre: safeBody.consultaLibre,
+      modeloPreferido: safeBody.modeloPreferido,
+      evitarTextos: safeBody.evitarTextos,
     };
 
     const resultado = await evaluarRespuestaConTutorIA(entrada);

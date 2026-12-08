@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { promises as fs } from 'fs';
 import path from 'path';
+import { requireRole } from '../../../lib/server-rbac';
+import { safeParseJson, validateSystemConfigInput } from '../../../lib/server-validation';
 
 export interface SystemConfigPayload {
   localDbEnabled: boolean;
@@ -55,38 +57,38 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const role = String(body?.role || '').trim().toLowerCase();
+    const auth = await requireRole(['admin']);
+    if (!auth.ok) {
+      return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
+    }
 
-    if (role !== 'admin') {
+    const parsedBody = await safeParseJson<Record<string, unknown>>(req, 8192);
+    if (!parsedBody.ok) {
       return NextResponse.json(
-        {
-          ok: false,
-          error: 'Solo el Administrador puede cambiar la configuración global de la plataforma.',
-        },
-        { status: 403 },
+        { ok: false, error: parsedBody.error },
+        { status: parsedBody.status },
       );
+    }
+
+    const validated = validateSystemConfigInput(parsedBody.data);
+    if (!validated.ok) {
+      return NextResponse.json({ ok: false, error: validated.error }, { status: 400 });
     }
 
     const prev = await readSystemConfig();
     const localDbEnabled =
-      typeof body?.localDbEnabled === 'boolean'
-        ? body.localDbEnabled
+      validated.data.localDbEnabled !== undefined
+        ? validated.data.localDbEnabled
         : prev.localDbEnabled;
     const designMode: 'original' | 'eco' =
-      body?.designMode === 'eco' || body?.designMode === 'original'
-        ? body.designMode
-        : prev.designMode;
-
-    const updatedBy =
-      String(body?.updatedBy || '').trim() || 'Administrador';
+      validated.data.designMode !== undefined ? validated.data.designMode : prev.designMode;
 
     const config: SystemConfigPayload = {
       localDbEnabled,
       modeName: localDbEnabled ? 'PLUS' : 'CLOUD_ONLY',
       designMode,
       updatedAt: new Date().toISOString(),
-      updatedBy,
+      updatedBy: auth.session.nombre || 'Administrador',
     };
 
     memorySystemConfig = config;
