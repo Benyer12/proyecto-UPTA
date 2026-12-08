@@ -5,7 +5,11 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 export const supabaseUrl =
   (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim() || 'https://placeholder.invalid';
 export const supabaseKey =
-  (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim() || 'missing-anon-key';
+  (
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    ''
+  ).trim() || 'missing-anon-key';
 
 const globalForSupabase = globalThis as unknown as {
   __universoSupabaseClient?: SupabaseClient;
