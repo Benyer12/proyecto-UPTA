@@ -8,6 +8,8 @@ import { LiquidGlass } from '../components/ui/glasscn/liquid-glass';
 import LottieAnimation from '../components/ui/LottieAnimation';
 import { useThemeStore } from '../lib/theme-store';
 import { playStep } from '../lib/sound-engine';
+import { LEGAL_DOCUMENTS_LIST } from '../lib/legal-documents';
+import { openCookiePreferences, openLegalPdf } from '../lib/legal-consent';
 
 interface PlanetShowcase {
   id: number;
@@ -622,7 +624,7 @@ export default function Home() {
           refraction={18}
           bezel={0.34}
           saturation={1.6}
-          className="rounded-2xl bg-[#050a18]/[0.34] border-white/[0.14] px-6 py-4"
+          className="rounded-2xl bg-[#050a18]/[0.34] border-white/[0.14] px-6 py-4 space-y-3"
         >
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
             <span className="text-xs sm:text-sm font-semibold text-white">
@@ -639,6 +641,38 @@ export default function Home() {
                 Mi espacio
               </Link>
             </nav>
+          </div>
+
+          <div className="pt-3 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2.5 text-center sm:text-left">
+            <nav
+              aria-label="Documentos legales en PDF"
+              className="flex flex-wrap items-center justify-center sm:justify-start gap-2"
+            >
+              {LEGAL_DOCUMENTS_LIST.map((doc) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => openLegalPdf(doc.id)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] hover:bg-white/[0.12] px-3 py-1 text-[11px] font-medium text-white/80 hover:text-white transition-colors cursor-pointer"
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: doc.accentHex }}
+                    aria-hidden="true"
+                  />
+                  <span>{doc.shortLabel}</span>
+                  <span className="font-mono text-[9px] text-white/50">PDF</span>
+                </button>
+              ))}
+            </nav>
+
+            <button
+              type="button"
+              onClick={openCookiePreferences}
+              className="text-[11px] font-medium text-white/65 hover:text-white underline underline-offset-2 transition-colors cursor-pointer shrink-0"
+            >
+              Preferencias de cookies
+            </button>
           </div>
         </LiquidGlass>
       </footer>

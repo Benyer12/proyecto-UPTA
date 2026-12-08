@@ -12,6 +12,8 @@ import {
   hayConexionInternet,
   obtenerUsuariosHibrido,
 } from '../lib/offline-sync';
+import { LEGAL_DOCUMENTS_LIST } from '../lib/legal-documents';
+import { openLegalPdf, recordRegistrationLegalConsent } from '../lib/legal-consent';
 import LiquidGlassToast, {
   type LiquidGlassToastData,
 } from '../app/components/LiquidGlassToast';
@@ -434,6 +436,7 @@ export default function Header() {
   const [showRegConfirmPass, setShowRegConfirmPass] = useState(false);
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState(false);
+  const [legalAcceptedForRegister, setLegalAcceptedForRegister] = useState(false);
 
   const formRef = useRef<HTMLDivElement | null>(null);
 
@@ -514,7 +517,13 @@ export default function Header() {
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if ((e.target as HTMLElement | null)?.closest('[data-liquid-toast="true"]')) return;
+      if (
+        (e.target as HTMLElement | null)?.closest(
+          '[data-liquid-toast="true"], [data-pdfslick-modal="true"], [data-legal-modal="true"]',
+        )
+      ) {
+        return;
+      }
       if (formRef.current && !formRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
@@ -540,6 +549,7 @@ export default function Header() {
     setShowRegConfirmPass(false);
     setRegError('');
     setRegSuccess(false);
+    setLegalAcceptedForRegister(false);
   };
 
   const handleLogin = async () => {
@@ -601,6 +611,10 @@ export default function Header() {
 
   const handleRegister = async () => {
     setRegError('');
+    if (!legalAcceptedForRegister) {
+      setRegError('Debes aceptar las políticas legales y términos antes de crear tu cuenta.');
+      return;
+    }
     if (!regName || !regEmail || !regUser || !regPass || !regPassConfirm) {
       setRegError('Todos los campos son obligatorios.');
       return;
@@ -1168,8 +1182,117 @@ export default function Header() {
                               tu solicitud antes de que puedas iniciar sesión.
                             </p>
                           </div>
+                        ) : !legalAcceptedForRegister ? (
+                          <div
+                            data-legal-modal="true"
+                            className="space-y-4 rounded-2xl border border-[#67E8F9]/25 bg-white/[0.03] p-4 sm:p-5"
+                          >
+                            <div className="space-y-1.5">
+                              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-[#67E8F9] block">
+                                Paso previo · Documentos legales
+                              </span>
+                              <h5 className="text-base sm:text-lg font-bold text-white leading-snug">
+                                ¿Aceptas nuestras políticas y términos antes de registrarte?
+                              </h5>
+                              <p className="text-xs text-white/75 leading-relaxed">
+                                Para crear tu cuenta en Universo del Conocimiento (UPTA), confirma
+                                tu aceptación general de nuestra Política de Cookies, Políticas de
+                                Uso, Términos y Condiciones y Política de Privacidad (con supervisión
+                                recomendada para menores de 10 a 12 años según la LOPNNA).
+                              </p>
+                            </div>
+
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-[10px] uppercase tracking-wider text-white/55">
+                                  Documentos disponibles en PDF (PDFSlick)
+                                </span>
+                                <span className="text-[11px] text-white/55">
+                                  Opcional para leer
+                                </span>
+                              </div>
+
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                {LEGAL_DOCUMENTS_LIST.map((doc) => (
+                                  <button
+                                    key={doc.id}
+                                    type="button"
+                                    onClick={() => openLegalPdf(doc.id)}
+                                    className="group flex items-start justify-between gap-2.5 rounded-xl border border-white/12 bg-white/[0.04] hover:bg-white/[0.10] hover:border-white/25 px-3 py-2.5 text-left transition-all cursor-pointer"
+                                  >
+                                    <div className="min-w-0 space-y-0.5">
+                                      <div className="flex items-center gap-1.5">
+                                        <span
+                                          className="h-2 w-2 rounded-full shrink-0"
+                                          style={{ backgroundColor: doc.accentHex }}
+                                          aria-hidden="true"
+                                        />
+                                        <span className="text-xs font-semibold text-white truncate">
+                                          {doc.shortLabel}
+                                        </span>
+                                      </div>
+                                      <p className="text-[11px] text-white/55 line-clamp-1">
+                                        {doc.subtitle}
+                                      </p>
+                                    </div>
+                                    <span className="shrink-0 rounded-full border border-[#67E8F9]/35 bg-[#67E8F9]/12 group-hover:bg-[#67E8F9]/22 px-2 py-0.5 font-mono text-[10px] font-bold text-[#67E8F9]">
+                                      Ver PDF
+                                    </span>
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            <p className="text-[11px] text-white/60 leading-relaxed">
+                              Puedes visualizar o descargar cualquiera de los 4 PDFs si deseas
+                              revisarlos, o aceptar directamente para continuar al registro.
+                            </p>
+
+                            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1 border-t border-white/10">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  resetRegForm();
+                                  setTab('login');
+                                }}
+                                className="min-h-[42px] px-4 rounded-full border border-white/16 bg-white/[0.05] hover:bg-white/[0.12] text-xs font-semibold text-white/85 transition-colors cursor-pointer"
+                              >
+                                No aceptar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  recordRegistrationLegalConsent();
+                                  setLegalAcceptedForRegister(true);
+                                  setRegError('');
+                                }}
+                                className="min-h-[42px] px-5 rounded-full bg-white hover:bg-white/90 text-xs font-bold text-black transition-colors cursor-pointer shadow-[0_6px_24px_-6px_rgba(255,255,255,0.45)]"
+                              >
+                                Aceptar y continuar al registro
+                              </button>
+                            </div>
+                          </div>
                         ) : (
-                          <form
+                          <>
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/25 bg-emerald-500/[0.08] px-3.5 py-2 text-[11px]">
+                              <span className="font-semibold text-emerald-200">
+                                Políticas y Términos aceptados
+                              </span>
+                              <div className="flex flex-wrap items-center gap-2">
+                                {LEGAL_DOCUMENTS_LIST.map((doc) => (
+                                  <button
+                                    key={doc.id}
+                                    type="button"
+                                    onClick={() => openLegalPdf(doc.id)}
+                                    className="text-white/75 hover:text-white underline underline-offset-2 transition-colors cursor-pointer"
+                                  >
+                                    {doc.shortLabel}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            <form
                             onSubmit={(e) => {
                               e.preventDefault();
                               void handleRegister();
@@ -1293,6 +1416,7 @@ export default function Header() {
                               Después de registrarte, un administrador aprobará tu cuenta.
                             </p>
                           </form>
+                          </>
                         )}
                       </div>
                     )}

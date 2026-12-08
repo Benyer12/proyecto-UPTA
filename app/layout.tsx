@@ -7,6 +7,8 @@ import { Outfit, Geist_Mono } from 'next/font/google';
 import './globals.css';
 import Header from '../components/Header';
 import { FuelGlobalGuard } from '../components/FuelBadge';
+import CookieConsentBanner from '../components/CookieConsentBanner';
+import LegalPdfViewerHost from '../components/LegalPdfViewerHost';
 import MotionProvider from './components/MotionProvider';
 
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-sans' });
@@ -36,6 +38,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <FuelGlobalGuard />
           <Header />
           <main className="pt-20">{children}</main>
+          <CookieConsentBanner />
+          <LegalPdfViewerHost />
         </MotionProvider>
       </body>
     </html>
