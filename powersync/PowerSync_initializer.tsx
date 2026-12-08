@@ -126,16 +126,24 @@ export default function PowerSyncInitializer() {
     };
 
     const iniciar = async () => {
-      await inicializarBaseDatos();
-
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
       }
 
+      if (cancelled) return;
+      await inicializarBaseDatos();
+      if (cancelled) return;
+
       await ejecutarCicloOnline(false);
     };
 
-    void iniciar();
+    // Diferir el ciclo pesado de respaldo local 1.4s para priorizar la carga inicial
+    // del Panel de Administración, Panel del Tutor y pantallas activas en escritorio.
+    const startTimer = setTimeout(() => {
+      if (!cancelled) {
+        void iniciar();
+      }
+    }, 1400);
 
     const handleSyncEvent = (e: Event) => {
       const detail = (e as CustomEvent<SyncStatusState>).detail;
@@ -169,6 +177,7 @@ export default function PowerSyncInitializer() {
 
     return () => {
       cancelled = true;
+      clearTimeout(startTimer);
       clearInterval(interval);
       window.removeEventListener('universo-sync-status', handleSyncEvent);
       window.removeEventListener('online', handleOnline);

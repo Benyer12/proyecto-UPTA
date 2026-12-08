@@ -61,14 +61,14 @@ export default function AsignacionesPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    if (!user) {
+    if (!user?.id) {
       router.push('/');
     } else if (user.role !== 'admin') {
       router.push('/dashboard');
     } else {
-      cargarDatos();
+      void cargarDatos();
     }
-  }, [user, router, mounted]);
+  }, [user?.id, user?.role, router, mounted]);
 
   const cargarDatos = async () => {
     setLoading(true);

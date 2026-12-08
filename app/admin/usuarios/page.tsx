@@ -211,14 +211,14 @@ export default function AdminUsuariosPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    if (!user) {
+    if (!user?.id) {
       router.push('/');
     } else if (user.role !== 'admin') {
       router.push('/dashboard');
     } else {
-      cargarUsuarios();
+      void cargarUsuarios();
     }
-  }, [user, router, mounted, cargarUsuarios]);
+  }, [user?.id, user?.role, router, mounted, cargarUsuarios]);
 
   useEffect(() => {
     if (!editingUser) return;

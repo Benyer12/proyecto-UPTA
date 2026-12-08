@@ -94,14 +94,14 @@ export default function AdminPendientesPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    if (!user) {
+    if (!user?.id) {
       router.push('/');
     } else if (user.role !== 'admin') {
       router.push('/dashboard');
     } else {
-      cargarPendientes();
+      void cargarPendientes();
     }
-  }, [user, router, mounted, cargarPendientes]);
+  }, [user?.id, user?.role, router, mounted, cargarPendientes]);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();

@@ -33,14 +33,14 @@ export default function MaestroIAPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    if (!user) {
+    if (!user?.id) {
       router.push('/');
     } else if (user.role !== 'tutor' && user.role !== 'docente') {
       router.push(user.role === 'admin' ? '/admin' : '/dashboard');
     } else {
-      cargarDatosIA();
+      void cargarDatosIA();
     }
-  }, [user, router, mounted]);
+  }, [user?.id, user?.role, router, mounted]);
 
   const cargarDatosIA = async () => {
     if (!user) return;

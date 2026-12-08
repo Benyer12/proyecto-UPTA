@@ -453,21 +453,25 @@ export default function Header() {
 
   // Mantener actualizado el contador de pendientes para el menú superior del administrador
   useEffect(() => {
-    if (!token || !user || user.role !== 'admin') {
+    if (!token || !user?.id || user.role !== 'admin') {
       setPendingCount(0);
       return;
     }
 
-    fetchPendingCount();
+    // Diferir ligeramente para no competir con la carga principal del panel activo
+    const timer = setTimeout(() => {
+      void fetchPendingCount();
+    }, 350);
 
     const handlePendingUpdated = () => {
-      fetchPendingCount();
+      void fetchPendingCount();
     };
     window.addEventListener('admin-pending-updated', handlePendingUpdated);
     return () => {
+      clearTimeout(timer);
       window.removeEventListener('admin-pending-updated', handlePendingUpdated);
     };
-  }, [token, user, pathname, fetchPendingCount]);
+  }, [token, user?.id, user?.role, fetchPendingCount]);
 
   // Verificar que cuentas activas (student/tutor, excepto admin) no hayan sido desactivadas
   useEffect(() => {

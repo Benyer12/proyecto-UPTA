@@ -166,7 +166,92 @@ let currentStatus: SyncStatusState = {
 let realOnlineVerified: boolean = true;
 let probePromise: Promise<boolean> | null = null;
 let syncMutex: Promise<{ syncedCount: number; remainingCount: number }> | null = null;
+let depositMutex: Promise<void> | null = null;
 let lastDepositTimestamp = 0;
+
+const SUPABASE_QUERY_TIMEOUT_MS = 8000;
+const DEPOSIT_COOLDOWN_MS = 15000;
+const PANEL_MEMORY_CACHE_TTL_MS = 3500;
+
+let localWriteChain: Promise<void> = Promise.resolve();
+let usuariosFetchInflight: Promise<{ usuarios: LocalUsuarioRow[]; offlineMode: boolean } | null> | null = null;
+let usuariosMemoryCache: { data: LocalUsuarioRow[]; offlineMode: boolean; ts: number } | null = null;
+const maestroFetchInflight = new Map<
+  string,
+  Promise<{
+    totalNiveles: number;
+    estudiantes: LocalUsuarioRow[];
+    progreso: LocalProgresoRow[];
+    offlineMode: boolean;
+  }>
+>();
+const maestroMemoryCache = new Map<
+  string,
+  {
+    totalNiveles: number;
+    estudiantes: LocalUsuarioRow[];
+    progreso: LocalProgresoRow[];
+    offlineMode: boolean;
+    ts: number;
+  }
+>();
+
+function invalidatePanelMemoryCaches() {
+  usuariosMemoryCache = null;
+  maestroMemoryCache.clear();
+}
+
+function enqueueLocalWrite(task: () => Promise<void>): Promise<void> {
+  localWriteChain = localWriteChain
+    .then(() => task())
+    .catch((err) => {
+      console.warn('Aviso en escritura local en segundo plano:', err);
+    });
+  return localWriteChain;
+}
+
+function withQueryTimeout<T>(
+  promise: PromiseLike<T>,
+  ms = SUPABASE_QUERY_TIMEOUT_MS,
+  label = 'consulta',
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error(`Timeout al ejecutar ${label} (${ms}ms)`));
+      }
+    }, ms);
+
+    Promise.resolve(promise).then(
+      (val) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      },
+      (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(err);
+        }
+      },
+    );
+  });
+}
+
+async function sincronizarPendientesSiNecesario(timeoutMs = 2500): Promise<void> {
+  if (!isLocalDbEnabled() || !hayConexionInternet()) return;
+  if (currentStatus.pendingCount <= 0) return;
+  try {
+    await withQueryTimeout(sincronizarPendientesASupabase(), timeoutMs, 'sincronización de pendientes');
+  } catch {
+    // Nunca bloquear lecturas de UI si la cola local o SQLite tarda demasiado
+  }
+}
 
 function notifySyncListeners(patch?: Partial<SyncStatusState>) {
   if (patch) {
@@ -748,87 +833,101 @@ export async function depositarSupabaseEnLocal(options?: {
   force?: boolean;
 }) {
   if (!isLocalDbEnabled()) return;
-  await seedPlanetasYNivelesLocalesSiVacio();
-
-  if (!hayConexionInternet()) {
-    notifySyncListeners({ online: false });
-    return;
-  }
+  if (depositMutex) return depositMutex;
 
   const nowMs = Date.now();
-  if (!options?.force && nowMs - lastDepositTimestamp < 4000) {
+  if (!options?.force && nowMs - lastDepositTimestamp < DEPOSIT_COOLDOWN_MS) {
     return;
   }
 
-  await sincronizarPendientesASupabase();
+  depositMutex = (async () => {
+    await enqueueLocalWrite(() => seedPlanetasYNivelesLocalesSiVacio());
 
-  const pendingAfter = await getPendingTablesSet();
-
-  try {
-    const [resPlanetas, resNiveles, resUsuarios, resRelaciones, resProgreso] =
-      await Promise.all([
-        supabase.from('planetas').select('*'),
-        supabase.from('niveles').select('*'),
-        pendingAfter.has('usuarios')
-          ? Promise.resolve({ data: null, error: null })
-          : supabase
-              .from('usuarios')
-              .select('id, nombre, correo, usuario, contrasena, role, status'),
-        pendingAfter.has('tutor_estudiantes')
-          ? Promise.resolve({ data: null, error: null })
-          : supabase
-              .from('tutor_estudiantes')
-              .select('id, tutor_id, estudiante_id, fecha_asignacion'),
-        pendingAfter.has('progreso_usuario')
-          ? Promise.resolve({ data: null, error: null })
-          : options?.usuarioId
-            ? supabase
-                .from('progreso_usuario')
-                .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
-                .eq('usuario_id', options.usuarioId)
-            : supabase
-                .from('progreso_usuario')
-                .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible'),
-      ]);
-
-    await seedPlanetasYNivelesLocalesSiVacio(
-      resPlanetas.data as any[] | null,
-      resNiveles.data as any[] | null,
-    );
-
-    if (resUsuarios.data) {
-      await cacheUsuariosInLocal(resUsuarios.data as LocalUsuarioRow[]);
-    }
-    if (resRelaciones.data) {
-      await cacheAsignacionesInLocal(resRelaciones.data as LocalRelacionTutorRow[]);
-    }
-    if (resProgreso.data) {
-      await cacheProgresoInLocal(
-        resProgreso.data as LocalProgresoRow[],
-        options?.usuarioId,
-      );
+    if (!hayConexionInternet()) {
+      notifySyncListeners({ online: false });
+      return;
     }
 
-    lastDepositTimestamp = Date.now();
-    await conectarPowerSyncBridge();
+    await sincronizarPendientesASupabase();
 
-    const db = await asegurarPowerSyncListo();
-    if (db) {
-      await db.execute(
-        'INSERT OR REPLACE INTO local_sync_meta (id, clave, valor, updated_at) VALUES (?, ?, ?, ?)',
-        ['last_deposit', 'last_deposit', new Date().toISOString(), new Date().toISOString()],
-      );
-    }
+    const pendingAfter = await getPendingTablesSet();
 
-    notifySyncListeners({
-      online: true,
-      lastSyncedAt: currentStatus.lastSyncedAt || new Date().toISOString(),
-    });
-  } catch (err) {
-    if (!esErrorDeRed(err)) {
-      console.warn('Aviso al depositar datos de Supabase en BD local:', err);
+    try {
+      const [resPlanetas, resNiveles, resUsuarios, resRelaciones, resProgreso] =
+        await withQueryTimeout(
+          Promise.all([
+            supabase.from('planetas').select('*'),
+            supabase.from('niveles').select('*'),
+            pendingAfter.has('usuarios')
+              ? Promise.resolve({ data: null, error: null })
+              : supabase
+                  .from('usuarios')
+                  .select('id, nombre, correo, usuario, contrasena, role, status'),
+            pendingAfter.has('tutor_estudiantes')
+              ? Promise.resolve({ data: null, error: null })
+              : supabase
+                  .from('tutor_estudiantes')
+                  .select('id, tutor_id, estudiante_id, fecha_asignacion'),
+            pendingAfter.has('progreso_usuario')
+              ? Promise.resolve({ data: null, error: null })
+              : options?.usuarioId
+                ? supabase
+                    .from('progreso_usuario')
+                    .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
+                    .eq('usuario_id', options.usuarioId)
+                : supabase
+                    .from('progreso_usuario')
+                    .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible'),
+          ]),
+          10000,
+          'depósito de respaldo local',
+        );
+
+      await enqueueLocalWrite(async () => {
+        await seedPlanetasYNivelesLocalesSiVacio(
+          resPlanetas.data as any[] | null,
+          resNiveles.data as any[] | null,
+        );
+
+        if (resUsuarios.data) {
+          await cacheUsuariosInLocal(resUsuarios.data as LocalUsuarioRow[]);
+        }
+        if (resRelaciones.data) {
+          await cacheAsignacionesInLocal(resRelaciones.data as LocalRelacionTutorRow[]);
+        }
+        if (resProgreso.data) {
+          await cacheProgresoInLocal(
+            resProgreso.data as LocalProgresoRow[],
+            options?.usuarioId,
+          );
+        }
+
+        const db = await asegurarPowerSyncListo();
+        if (db) {
+          await db.execute(
+            'INSERT OR REPLACE INTO local_sync_meta (id, clave, valor, updated_at) VALUES (?, ?, ?, ?)',
+            ['last_deposit', 'last_deposit', new Date().toISOString(), new Date().toISOString()],
+          );
+        }
+      });
+
+      lastDepositTimestamp = Date.now();
+      void conectarPowerSyncBridge();
+
+      notifySyncListeners({
+        online: true,
+        lastSyncedAt: currentStatus.lastSyncedAt || new Date().toISOString(),
+      });
+    } catch (err) {
+      if (!esErrorDeRed(err)) {
+        console.warn('Aviso al depositar datos de Supabase en BD local:', err);
+      }
     }
-  }
+  })().finally(() => {
+    depositMutex = null;
+  });
+
+  return depositMutex;
 }
 
 export async function sincronizarAlIniciarSesion(usuarioNube: Record<string, any>) {
@@ -1016,15 +1115,19 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
 }> {
   const localEnabled = isLocalDbEnabled();
   if (localEnabled) {
-    await seedPlanetasYNivelesLocalesSiVacio();
+    void enqueueLocalWrite(() => seedPlanetasYNivelesLocalesSiVacio());
   }
 
   if (!localEnabled) {
     try {
-      const { data, error } = await supabase
-        .from('progreso_usuario')
-        .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
-        .eq('usuario_id', userId);
+      const { data, error } = await withQueryTimeout(
+        supabase
+          .from('progreso_usuario')
+          .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
+          .eq('usuario_id', userId),
+        SUPABASE_QUERY_TIMEOUT_MS,
+        'progreso del estudiante',
+      );
 
       if (!error && data) {
         marcarConexionReal(true);
@@ -1053,17 +1156,22 @@ export async function obtenerProgresoEstudianteHibrido(userId: string): Promise<
 
   if (hayConexionInternet()) {
     try {
-      await sincronizarPendientesASupabase();
+      await sincronizarPendientesSiNecesario(2500);
 
-      const { data, error } = await supabase
-        .from('progreso_usuario')
-        .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
-        .eq('usuario_id', userId);
+      const { data, error } = await withQueryTimeout(
+        supabase
+          .from('progreso_usuario')
+          .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
+          .eq('usuario_id', userId),
+        SUPABASE_QUERY_TIMEOUT_MS,
+        'progreso del estudiante',
+      );
 
       if (!error && data) {
+        marcarConexionReal(true);
         const saneadas = sanearFilasProgreso(data);
-        await cacheProgresoInLocal(saneadas as LocalProgresoRow[], userId);
-        // Depositar resto de tablas en segundo plano para uso sin conexión
+        // Persistir caché local y depósito en segundo plano sin bloquear el render
+        void enqueueLocalWrite(() => cacheProgresoInLocal(saneadas as LocalProgresoRow[], userId));
         void depositarSupabaseEnLocal({ usuarioId: userId });
 
         const { progressMap, totalStars } = buildProgressMap(saneadas);
@@ -1560,6 +1668,7 @@ export async function obtenerUsuariosHibrido(filtro?: {
   roles?: string[];
   soloActivos?: boolean;
   soloInactivos?: boolean;
+  forceRefresh?: boolean;
 }): Promise<{ usuarios: LocalUsuarioRow[]; offlineMode: boolean }> {
   const applyFilter = (lista: LocalUsuarioRow[]) =>
     lista.filter((u) => {
@@ -1569,92 +1678,137 @@ export async function obtenerUsuariosHibrido(filtro?: {
       return true;
     });
 
-  const localEnabled = isLocalDbEnabled();
-
-  if (!localEnabled) {
-    try {
-      const { data, error } = await supabase
-        .from('usuarios')
-        .select('id, nombre, usuario, correo, contrasena, role, status')
-        .neq('role', 'admin')
-        .order('nombre', { ascending: true });
-
-      if (!error && data) {
-        marcarConexionReal(true);
-        const normalizados: LocalUsuarioRow[] = data.map((u: any) => ({
-          id: String(u.id),
-          nombre: String(u.nombre || ''),
-          usuario: String(u.usuario || ''),
-          correo: String(u.correo || ''),
-          contrasena: String(u.contrasena || ''),
-          role: String(u.role || 'student'),
-          status: u.status === false ? false : true,
-        }));
-        return { usuarios: applyFilter(normalizados), offlineMode: false };
-      }
-      if (error) esErrorDeRed(error);
-    } catch (err) {
-      esErrorDeRed(err);
-    }
-    return { usuarios: [], offlineMode: !hayConexionInternet() };
+  if (
+    !filtro?.forceRefresh &&
+    usuariosMemoryCache &&
+    Date.now() - usuariosMemoryCache.ts < PANEL_MEMORY_CACHE_TTL_MS
+  ) {
+    return {
+      usuarios: applyFilter(usuariosMemoryCache.data),
+      offlineMode: usuariosMemoryCache.offlineMode,
+    };
   }
 
-  if (hayConexionInternet()) {
-    try {
-      await sincronizarPendientesASupabase();
+  const fetchAllUsuarios = async (): Promise<{
+    usuarios: LocalUsuarioRow[];
+    offlineMode: boolean;
+  }> => {
+    const localEnabled = isLocalDbEnabled();
 
-      const { data, error } = await supabase
-        .from('usuarios')
-        .select('id, nombre, usuario, correo, contrasena, role, status')
-        .neq('role', 'admin')
-        .order('nombre', { ascending: true });
-
-      if (!error && data) {
-        const normalizados: LocalUsuarioRow[] = data.map((u: any) => ({
-          id: String(u.id),
-          nombre: String(u.nombre || ''),
-          usuario: String(u.usuario || ''),
-          correo: String(u.correo || ''),
-          contrasena: String(u.contrasena || ''),
-          role: String(u.role || 'student'),
-          status: u.status === false ? false : true,
-        }));
-        await cacheUsuariosInLocal(normalizados);
-        return { usuarios: applyFilter(normalizados), offlineMode: false };
-      }
-    } catch (err) {
-      if (!esErrorDeRed(err)) {
-        console.warn('Error consultando usuarios en Supabase:', err);
-      }
-    }
-  }
-
-  const db = await asegurarPowerSyncListo();
-  let rows: any[] = [];
-  if (db) {
-    try {
-      rows = await db.getAll(
-        'SELECT * FROM local_usuarios ORDER BY LOWER(nombre) ASC',
-      );
-      if (rows.length === 0) {
-        rows = await db.getAll(
-          'SELECT * FROM usuarios ORDER BY LOWER(nombre) ASC',
+    if (!localEnabled) {
+      try {
+        const { data, error } = await withQueryTimeout(
+          supabase
+            .from('usuarios')
+            .select('id, nombre, usuario, correo, contrasena, role, status')
+            .neq('role', 'admin')
+            .order('nombre', { ascending: true }),
+          SUPABASE_QUERY_TIMEOUT_MS,
+          'listado de usuarios',
         );
+
+        if (!error && data) {
+          marcarConexionReal(true);
+          const normalizados: LocalUsuarioRow[] = data.map((u: any) => ({
+            id: String(u.id),
+            nombre: String(u.nombre || ''),
+            usuario: String(u.usuario || ''),
+            correo: String(u.correo || ''),
+            contrasena: String(u.contrasena || ''),
+            role: String(u.role || 'student'),
+            status: u.status === false ? false : true,
+          }));
+          usuariosMemoryCache = { data: normalizados, offlineMode: false, ts: Date.now() };
+          return { usuarios: normalizados, offlineMode: false };
+        }
+        if (error) esErrorDeRed(error);
+      } catch (err) {
+        esErrorDeRed(err);
       }
-    } catch {}
+      return { usuarios: [], offlineMode: !hayConexionInternet() };
+    }
+
+    if (hayConexionInternet()) {
+      try {
+        await sincronizarPendientesSiNecesario(2500);
+
+        const { data, error } = await withQueryTimeout(
+          supabase
+            .from('usuarios')
+            .select('id, nombre, usuario, correo, contrasena, role, status')
+            .neq('role', 'admin')
+            .order('nombre', { ascending: true }),
+          SUPABASE_QUERY_TIMEOUT_MS,
+          'listado de usuarios',
+        );
+
+        if (!error && data) {
+          marcarConexionReal(true);
+          const normalizados: LocalUsuarioRow[] = data.map((u: any) => ({
+            id: String(u.id),
+            nombre: String(u.nombre || ''),
+            usuario: String(u.usuario || ''),
+            correo: String(u.correo || ''),
+            contrasena: String(u.contrasena || ''),
+            role: String(u.role || 'student'),
+            status: u.status === false ? false : true,
+          }));
+          usuariosMemoryCache = { data: normalizados, offlineMode: false, ts: Date.now() };
+          // Actualizar caché SQLite en segundo plano sin bloquear el panel
+          void enqueueLocalWrite(() => cacheUsuariosInLocal(normalizados));
+          return { usuarios: normalizados, offlineMode: false };
+        }
+      } catch (err) {
+        if (!esErrorDeRed(err)) {
+          console.warn('Error consultando usuarios en Supabase:', err);
+        }
+      }
+    }
+
+    const db = await asegurarPowerSyncListo();
+    let rows: any[] = [];
+    if (db) {
+      try {
+        rows = await db.getAll(
+          'SELECT * FROM local_usuarios ORDER BY LOWER(nombre) ASC',
+        );
+        if (rows.length === 0) {
+          rows = await db.getAll(
+            'SELECT * FROM usuarios ORDER BY LOWER(nombre) ASC',
+          );
+        }
+      } catch {}
+    }
+
+    const normalizados: LocalUsuarioRow[] = rows.map((u) => ({
+      id: String(u.id),
+      nombre: String(u.nombre || ''),
+      usuario: String(u.usuario || ''),
+      correo: String(u.correo || ''),
+      contrasena: String(u.contrasena || ''),
+      role: String(u.role || 'student'),
+      status: Number(u.status ?? 1) !== 0,
+    }));
+
+    const offlineMode = !hayConexionInternet();
+    if (normalizados.length > 0) {
+      usuariosMemoryCache = { data: normalizados, offlineMode, ts: Date.now() };
+    }
+    return { usuarios: normalizados, offlineMode };
+  };
+
+  if (!usuariosFetchInflight || filtro?.forceRefresh) {
+    usuariosFetchInflight = fetchAllUsuarios().finally(() => {
+      usuariosFetchInflight = null;
+    });
   }
 
-  const normalizados: LocalUsuarioRow[] = rows.map((u) => ({
-    id: String(u.id),
-    nombre: String(u.nombre || ''),
-    usuario: String(u.usuario || ''),
-    correo: String(u.correo || ''),
-    contrasena: String(u.contrasena || ''),
-    role: String(u.role || 'student'),
-    status: Number(u.status ?? 1) !== 0,
-  }));
-
-  return { usuarios: applyFilter(normalizados), offlineMode: !hayConexionInternet() };
+  const result = await usuariosFetchInflight;
+  const lista = result?.usuarios ?? [];
+  return {
+    usuarios: applyFilter(lista),
+    offlineMode: result?.offlineMode ?? !hayConexionInternet(),
+  };
 }
 
 export async function actualizarUsuarioHibrido(
@@ -1668,6 +1822,7 @@ export async function actualizarUsuarioHibrido(
     status: boolean;
   }>,
 ): Promise<{ ok: boolean; syncedToCloud: boolean; errorMessage?: string }> {
+  invalidatePanelMemoryCaches();
   const localEnabled = isLocalDbEnabled();
   const db = localEnabled ? await asegurarPowerSyncListo() : null;
   if (db) {
@@ -1754,6 +1909,7 @@ export async function actualizarUsuarioHibrido(
 export async function eliminarUsuarioHibrido(
   userId: string,
 ): Promise<{ ok: boolean; syncedToCloud: boolean; errorMessage?: string }> {
+  invalidatePanelMemoryCaches();
   const localEnabled = isLocalDbEnabled();
   const db = localEnabled ? await asegurarPowerSyncListo() : null;
   if (db) {
@@ -1807,16 +1963,20 @@ export async function obtenerAsignacionesHibrido(): Promise<{
 
   if (!localEnabled) {
     try {
-      const [resU, resR] = await Promise.all([
-        supabase
-          .from('usuarios')
-          .select('id, nombre, usuario, correo, contrasena, role, status')
-          .neq('role', 'admin')
-          .order('nombre', { ascending: true }),
-        supabase
-          .from('tutor_estudiantes')
-          .select('id, tutor_id, estudiante_id, fecha_asignacion'),
-      ]);
+      const [resU, resR] = await withQueryTimeout(
+        Promise.all([
+          supabase
+            .from('usuarios')
+            .select('id, nombre, usuario, correo, contrasena, role, status')
+            .neq('role', 'admin')
+            .order('nombre', { ascending: true }),
+          supabase
+            .from('tutor_estudiantes')
+            .select('id, tutor_id, estudiante_id, fecha_asignacion'),
+        ]),
+        SUPABASE_QUERY_TIMEOUT_MS,
+        'asignaciones de tutores',
+      );
 
       if (!resU.error && !resR.error && resU.data && resR.data) {
         marcarConexionReal(true);
@@ -1835,6 +1995,7 @@ export async function obtenerAsignacionesHibrido(): Promise<{
           estudiante_id: String(r.estudiante_id),
           fecha_asignacion: r.fecha_asignacion || null,
         }));
+        usuariosMemoryCache = { data: users, offlineMode: false, ts: Date.now() };
         return { usuarios: users, relaciones: rels, offlineMode: false };
       }
     } catch (err) {
@@ -1845,19 +2006,24 @@ export async function obtenerAsignacionesHibrido(): Promise<{
 
   if (hayConexionInternet()) {
     try {
-      await sincronizarPendientesASupabase();
-      const [resU, resR] = await Promise.all([
-        supabase
-          .from('usuarios')
-          .select('id, nombre, usuario, correo, contrasena, role, status')
-          .neq('role', 'admin')
-          .order('nombre', { ascending: true }),
-        supabase
-          .from('tutor_estudiantes')
-          .select('id, tutor_id, estudiante_id, fecha_asignacion'),
-      ]);
+      await sincronizarPendientesSiNecesario(2500);
+      const [resU, resR] = await withQueryTimeout(
+        Promise.all([
+          supabase
+            .from('usuarios')
+            .select('id, nombre, usuario, correo, contrasena, role, status')
+            .neq('role', 'admin')
+            .order('nombre', { ascending: true }),
+          supabase
+            .from('tutor_estudiantes')
+            .select('id, tutor_id, estudiante_id, fecha_asignacion'),
+        ]),
+        SUPABASE_QUERY_TIMEOUT_MS,
+        'asignaciones de tutores',
+      );
 
       if (!resU.error && !resR.error && resU.data && resR.data) {
+        marcarConexionReal(true);
         const users: LocalUsuarioRow[] = resU.data.map((u: any) => ({
           id: String(u.id),
           nombre: String(u.nombre || ''),
@@ -1873,24 +2039,50 @@ export async function obtenerAsignacionesHibrido(): Promise<{
           estudiante_id: String(r.estudiante_id),
           fecha_asignacion: r.fecha_asignacion || null,
         }));
-        await cacheUsuariosInLocal(users);
-        await cacheAsignacionesInLocal(rels);
+        usuariosMemoryCache = { data: users, offlineMode: false, ts: Date.now() };
+        // Persistir en SQLite local en segundo plano sin bloquear el panel
+        void enqueueLocalWrite(async () => {
+          await cacheUsuariosInLocal(users);
+          await cacheAsignacionesInLocal(rels);
+        });
         return { usuarios: users, relaciones: rels, offlineMode: false };
       }
-    } catch {}
+    } catch (err) {
+      esErrorDeRed(err);
+    }
   }
 
   const db = await asegurarPowerSyncListo();
-  const { usuarios } = await obtenerUsuariosHibrido();
+  let userRows: any[] = [];
   let relRows: any[] = [];
   if (db) {
     try {
-      relRows = await db.getAll('SELECT * FROM local_tutor_estudiantes');
+      const [uRes, rRes] = await Promise.all([
+        db.getAll('SELECT * FROM local_usuarios ORDER BY LOWER(nombre) ASC'),
+        db.getAll('SELECT * FROM local_tutor_estudiantes'),
+      ]);
+      userRows = uRes;
+      relRows = rRes;
+      if (userRows.length === 0) {
+        userRows = await db.getAll('SELECT * FROM usuarios ORDER BY LOWER(nombre) ASC');
+      }
       if (relRows.length === 0) {
         relRows = await db.getAll('SELECT * FROM tutor_estudiantes');
       }
     } catch {}
   }
+
+  const usuarios: LocalUsuarioRow[] = userRows
+    .filter((u) => String(u.role || 'student') !== 'admin')
+    .map((u) => ({
+      id: String(u.id),
+      nombre: String(u.nombre || ''),
+      usuario: String(u.usuario || ''),
+      correo: String(u.correo || ''),
+      contrasena: String(u.contrasena || ''),
+      role: String(u.role || 'student'),
+      status: Number(u.status ?? 1) !== 0,
+    }));
 
   return {
     usuarios,
@@ -1909,6 +2101,7 @@ export async function guardarAsignacionHibrido(
   estudianteId: string,
   accion: 'ASSIGN' | 'UNASSIGN',
 ): Promise<{ ok: boolean; syncedToCloud: boolean; nuevaRelacion?: LocalRelacionTutorRow }> {
+  invalidatePanelMemoryCaches();
   const fecha = new Date().toISOString();
   const localEnabled = isLocalDbEnabled();
   const db = localEnabled ? await asegurarPowerSyncListo() : null;
@@ -1991,147 +2184,216 @@ export async function guardarAsignacionHibrido(
   };
 }
 
-export async function obtenerDatosMaestroHibrido(tutorId: string): Promise<{
+export async function obtenerDatosMaestroHibrido(
+  tutorId: string,
+  options?: { forceRefresh?: boolean },
+): Promise<{
   totalNiveles: number;
   estudiantes: LocalUsuarioRow[];
   progreso: LocalProgresoRow[];
   offlineMode: boolean;
 }> {
-  const localEnabled = isLocalDbEnabled();
-
-  if (!localEnabled || hayConexionInternet()) {
-    try {
-      if (localEnabled) {
-        await sincronizarPendientesASupabase();
-      }
-      const { data: asignaciones, error: errAsig } = await supabase
-        .from('tutor_estudiantes')
-        .select('id, tutor_id, estudiante_id, fecha_asignacion')
-        .eq('tutor_id', tutorId);
-
-      if (errAsig) throw errAsig;
-
-      const idsAsignados = (asignaciones || []).map((a) => String(a.estudiante_id));
-      const { count: conteoNiveles } = await supabase
-        .from('niveles')
-        .select('*', { count: 'exact', head: true });
-
-      if (idsAsignados.length === 0) {
-        marcarConexionReal(true);
-        return {
-          totalNiveles: conteoNiveles && conteoNiveles > 0 ? conteoNiveles : 12,
-          estudiantes: [],
-          progreso: [],
-          offlineMode: false,
-        };
-      }
-
-      const [resU, resP] = await Promise.all([
-        supabase
-          .from('usuarios')
-          .select('id, nombre, usuario, correo, contrasena, role, status')
-          .eq('role', 'student')
-          .in('id', idsAsignados)
-          .order('nombre', { ascending: true }),
-        supabase
-          .from('progreso_usuario')
-          .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
-          .in('usuario_id', idsAsignados),
-      ]);
-
-      if (resU.error) throw resU.error;
-      if (resP.error) throw resP.error;
-
-      marcarConexionReal(true);
-
-      // Depositar también todas las tablas en background solo si Modo PLUS está activo
-      if (localEnabled) {
-        void depositarSupabaseEnLocal({ force: true });
-      }
-
-      return {
-        totalNiveles: conteoNiveles && conteoNiveles > 0 ? conteoNiveles : 12,
-        estudiantes: (resU.data || []) as LocalUsuarioRow[],
-        progreso: ((resP.data || []) as LocalProgresoRow[]).map((p) => ({
-          ...p,
-          estrellas: clampLevelStars(p.estrellas),
-        })),
-        offlineMode: false,
-      };
-    } catch (err) {
-      if (!localEnabled) {
-        esErrorDeRed(err);
-        return {
-          totalNiveles: 12,
-          estudiantes: [],
-          progreso: [],
-          offlineMode: true,
-        };
-      }
-      if (!esErrorDeRed(err)) {
-        console.warn('Error cargando datos del tutor en Supabase:', err);
-      }
-    }
+  const key = String(tutorId || '');
+  const cached = !options?.forceRefresh ? maestroMemoryCache.get(key) : undefined;
+  if (cached && Date.now() - cached.ts < PANEL_MEMORY_CACHE_TTL_MS) {
+    return {
+      totalNiveles: cached.totalNiveles,
+      estudiantes: cached.estudiantes,
+      progreso: cached.progreso,
+      offlineMode: cached.offlineMode,
+    };
   }
 
-  const db = await asegurarPowerSyncListo();
-  let totalNiveles = 12;
-  let estudiantes: LocalUsuarioRow[] = [];
-  let progreso: LocalProgresoRow[] = [];
+  const existingInflight = !options?.forceRefresh ? maestroFetchInflight.get(key) : undefined;
+  if (existingInflight) {
+    return existingInflight;
+  }
 
-  if (db) {
-    try {
-      const lvlCount = await db.getOptional<{ total: number }>(
-        'SELECT COUNT(*) as total FROM local_niveles',
-      );
-      if (lvlCount?.total && Number(lvlCount.total) > 0) {
-        totalNiveles = Number(lvlCount.total);
-      }
+  const loader = (async () => {
+    const localEnabled = isLocalDbEnabled();
 
-      const rels = await db.getAll<{ estudiante_id: string }>(
-        'SELECT estudiante_id FROM local_tutor_estudiantes WHERE tutor_id = ?',
-        [tutorId],
-      );
-      const ids = new Set(rels.map((r) => String(r.estudiante_id)));
+    if (!localEnabled || hayConexionInternet()) {
+      try {
+        if (localEnabled) {
+          await sincronizarPendientesSiNecesario(2500);
+        }
 
-      if (ids.size > 0) {
-        const allUsers = await db.getAll<any>(
-          'SELECT * FROM local_usuarios WHERE role = ? ORDER BY LOWER(nombre) ASC',
-          ['student'],
+        // Paralelizar asignaciones del tutor y conteo de niveles (ahorra 1 viaje completo a red)
+        const [resAsig, resNiveles] = await withQueryTimeout(
+          Promise.all([
+            supabase
+              .from('tutor_estudiantes')
+              .select('id, tutor_id, estudiante_id, fecha_asignacion')
+              .eq('tutor_id', key),
+            supabase
+              .from('niveles')
+              .select('*', { count: 'exact', head: true }),
+          ]),
+          SUPABASE_QUERY_TIMEOUT_MS,
+          'asignaciones y niveles del tutor',
         );
-        estudiantes = allUsers
-          .filter((u) => ids.has(String(u.id)))
-          .map((u) => ({
+
+        if (resAsig.error) throw resAsig.error;
+
+        const idsAsignados = (resAsig.data || []).map((a) => String(a.estudiante_id));
+        const totalNiveles =
+          resNiveles.count && resNiveles.count > 0 ? resNiveles.count : 12;
+
+        if (idsAsignados.length === 0) {
+          marcarConexionReal(true);
+          const emptyRes = {
+            totalNiveles,
+            estudiantes: [] as LocalUsuarioRow[],
+            progreso: [] as LocalProgresoRow[],
+            offlineMode: false,
+          };
+          maestroMemoryCache.set(key, { ...emptyRes, ts: Date.now() });
+          return emptyRes;
+        }
+
+        const [resU, resP] = await withQueryTimeout(
+          Promise.all([
+            supabase
+              .from('usuarios')
+              .select('id, nombre, usuario, correo, role, status')
+              .eq('role', 'student')
+              .in('id', idsAsignados)
+              .order('nombre', { ascending: true }),
+            supabase
+              .from('progreso_usuario')
+              .select('id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible')
+              .in('usuario_id', idsAsignados),
+          ]),
+          SUPABASE_QUERY_TIMEOUT_MS,
+          'estudiantes y progreso del tutor',
+        );
+
+        if (resU.error) throw resU.error;
+        if (resP.error) throw resP.error;
+
+        marcarConexionReal(true);
+
+        // Respaldo en segundo plano respetando el enfriamiento (nunca force: true en cada visita)
+        if (localEnabled) {
+          void depositarSupabaseEnLocal({ force: false });
+        }
+
+        const estudiantesNorm: LocalUsuarioRow[] = (resU.data || []).map((u: any) => ({
+          id: String(u.id),
+          nombre: String(u.nombre || ''),
+          usuario: String(u.usuario || ''),
+          correo: String(u.correo || ''),
+          contrasena: '',
+          role: String(u.role || 'student'),
+          status: u.status === false ? false : true,
+        }));
+
+        const progresoNorm: LocalProgresoRow[] = ((resP.data || []) as LocalProgresoRow[]).map(
+          (p) => ({
+            ...p,
+            id: String(p.id),
+            usuario_id: String(p.usuario_id),
+            estrellas: clampLevelStars(p.estrellas),
+          }),
+        );
+
+        const onlineRes = {
+          totalNiveles,
+          estudiantes: estudiantesNorm,
+          progreso: progresoNorm,
+          offlineMode: false,
+        };
+        maestroMemoryCache.set(key, { ...onlineRes, ts: Date.now() });
+        return onlineRes;
+      } catch (err) {
+        if (!localEnabled) {
+          esErrorDeRed(err);
+          return {
+            totalNiveles: 12,
+            estudiantes: [],
+            progreso: [],
+            offlineMode: true,
+          };
+        }
+        if (!esErrorDeRed(err)) {
+          console.warn('Error cargando datos del tutor en Supabase:', err);
+        }
+      }
+    }
+
+    const db = await asegurarPowerSyncListo();
+    let totalNiveles = 12;
+    let estudiantes: LocalUsuarioRow[] = [];
+    let progreso: LocalProgresoRow[] = [];
+
+    if (db) {
+      try {
+        const [lvlCount, rels] = await Promise.all([
+          db.getOptional<{ total: number }>('SELECT COUNT(*) as total FROM local_niveles'),
+          db.getAll<{ estudiante_id: string }>(
+            'SELECT estudiante_id FROM local_tutor_estudiantes WHERE tutor_id = ?',
+            [key],
+          ),
+        ]);
+
+        if (lvlCount?.total && Number(lvlCount.total) > 0) {
+          totalNiveles = Number(lvlCount.total);
+        }
+
+        const idsList = Array.from(new Set(rels.map((r) => String(r.estudiante_id))));
+
+        if (idsList.length > 0) {
+          const placeholders = idsList.map(() => '?').join(', ');
+          const [matchedUsers, matchedProg] = await Promise.all([
+            db.getAll<any>(
+              `SELECT id, nombre, usuario, correo, role, status FROM local_usuarios WHERE role = 'student' AND id IN (${placeholders}) ORDER BY LOWER(nombre) ASC`,
+              idsList,
+            ),
+            db.getAll<any>(
+              `SELECT id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible FROM local_progreso_usuario WHERE usuario_id IN (${placeholders})`,
+              idsList,
+            ),
+          ]);
+
+          estudiantes = matchedUsers.map((u) => ({
             id: String(u.id),
             nombre: String(u.nombre || ''),
             usuario: String(u.usuario || ''),
             correo: String(u.correo || ''),
-            contrasena: String(u.contrasena || ''),
+            contrasena: '',
             role: String(u.role || 'student'),
             status: Number(u.status ?? 1) !== 0,
           }));
 
-        const allProg = await db.getAll<any>('SELECT * FROM local_progreso_usuario');
-        progreso = allProg
-          .filter((p) => ids.has(String(p.usuario_id)))
-          .map((p) => ({
+          progreso = matchedProg.map((p) => ({
             id: String(p.id),
             usuario_id: String(p.usuario_id),
             nivel_id: Number(p.nivel_id) || 0,
             completado: Number(p.completado ?? 0) !== 0,
             estrellas: clampLevelStars(p.estrellas),
             ultima_sesion: p.ultima_sesion || null,
+            combustible: p.combustible !== undefined ? clampFuel(p.combustible) : undefined,
           }));
-      }
-    } catch {}
-  }
+        }
+      } catch {}
+    }
 
-  return {
-    totalNiveles,
-    estudiantes,
-    progreso,
-    offlineMode: true,
-  };
+    const offlineRes = {
+      totalNiveles,
+      estudiantes,
+      progreso,
+      offlineMode: true,
+    };
+    if (estudiantes.length > 0) {
+      maestroMemoryCache.set(key, { ...offlineRes, ts: Date.now() });
+    }
+    return offlineRes;
+  })().finally(() => {
+    maestroFetchInflight.delete(key);
+  });
+
+  maestroFetchInflight.set(key, loader);
+  return loader;
 }
 
 /* ════════════════════════ CACHE LOCAL DE PREGUNTAS JSON ════════════════════════ */

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '../../lib/auth-store';
 import {
@@ -74,6 +74,7 @@ export default function MaestroPage() {
 
   const [mounted, setMounted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [students, setStudents] = useState<EstudianteConProgreso[]>([]);
   const [totalNiveles, setTotalNiveles] = useState<number>(
     PLANET_DATA.reduce((a, p) => a + p.niveles, 0)
@@ -81,85 +82,88 @@ export default function MaestroPage() {
   const [totalCompletados, setTotalCompletados] = useState<number>(0);
   const [totalEstrellas, setTotalEstrellas] = useState<number>(0);
 
+  const cargarDatosPanel = useCallback(
+    async (tutorId: string, forceRefresh = false) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const {
+          totalNiveles: totalNivelesBd,
+          estudiantes: usuariosData,
+          progreso: registrosProgreso,
+        } = await obtenerDatosMaestroHibrido(tutorId, { forceRefresh });
+
+        if (totalNivelesBd > 0) {
+          setTotalNiveles(totalNivelesBd);
+        }
+
+        if (usuariosData.length === 0) {
+          setStudents([]);
+          setTotalCompletados(0);
+          setTotalEstrellas(0);
+          return;
+        }
+
+        const listaEstudiantes: EstudianteConProgreso[] = usuariosData.map((est) => {
+          const misRegistros = (registrosProgreso as LocalProgresoRow[]).filter(
+            (p) => p.usuario_id === est.id,
+          );
+
+          const nivelesUnicosCompletados = new Set(
+            misRegistros.filter((p) => p.completado === true).map((p) => p.nivel_id),
+          );
+
+          const estrellasTotales = misRegistros.reduce(
+            (acc, p) => acc + (Number(p.estrellas) || 0),
+            0,
+          );
+
+          const ultimaSesion =
+            misRegistros
+              .map((p) => p.ultima_sesion)
+              .filter(Boolean)
+              .sort()
+              .reverse()[0] || null;
+
+          return {
+            ...est,
+            nivelesCompletados: nivelesUnicosCompletados.size,
+            estrellasTotales,
+            ultimaSesion,
+          };
+        });
+
+        setStudents(listaEstudiantes);
+        setTotalCompletados(
+          listaEstudiantes.reduce((acc, s) => acc + s.nivelesCompletados, 0),
+        );
+        setTotalEstrellas(
+          listaEstudiantes.reduce((acc, s) => acc + s.estrellasTotales, 0),
+        );
+      } catch (error) {
+        console.error('Error al cargar datos del panel de tutor:', error);
+        setLoadError('No se pudieron cargar los datos de tus estudiantes. Intenta nuevamente.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [],
+  );
+
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
     if (!mounted) return;
-    if (!user) {
+    if (!user?.id) {
       router.push('/');
     } else if (user.role !== 'tutor' && user.role !== 'docente') {
       router.push(user.role === 'admin' ? '/admin' : '/dashboard');
     } else {
-      cargarDatosPanel();
+      void cargarDatosPanel(String(user.id));
     }
-  }, [user, router, mounted]);
-
-  const cargarDatosPanel = async () => {
-    if (!user) return;
-    setLoading(true);
-    try {
-      const {
-        totalNiveles: totalNivelesBd,
-        estudiantes: usuariosData,
-        progreso: registrosProgreso,
-      } = await obtenerDatosMaestroHibrido(String(user.id));
-
-      if (totalNivelesBd > 0) {
-        setTotalNiveles(totalNivelesBd);
-      }
-
-      if (usuariosData.length === 0) {
-        setStudents([]);
-        setTotalCompletados(0);
-        setTotalEstrellas(0);
-        setLoading(false);
-        return;
-      }
-
-      const listaEstudiantes: EstudianteConProgreso[] = usuariosData.map((est) => {
-        const misRegistros = (registrosProgreso as LocalProgresoRow[]).filter(
-          (p) => p.usuario_id === est.id,
-        );
-
-        const nivelesUnicosCompletados = new Set(
-          misRegistros.filter((p) => p.completado === true).map((p) => p.nivel_id),
-        );
-
-        const estrellasTotales = misRegistros.reduce(
-          (acc, p) => acc + (Number(p.estrellas) || 0),
-          0,
-        );
-
-        const ultimaSesion =
-          misRegistros
-            .map((p) => p.ultima_sesion)
-            .filter(Boolean)
-            .sort()
-            .reverse()[0] || null;
-
-        return {
-          ...est,
-          nivelesCompletados: nivelesUnicosCompletados.size,
-          estrellasTotales,
-          ultimaSesion,
-        };
-      });
-
-      setStudents(listaEstudiantes);
-      setTotalCompletados(
-        listaEstudiantes.reduce((acc, s) => acc + s.nivelesCompletados, 0),
-      );
-      setTotalEstrellas(
-        listaEstudiantes.reduce((acc, s) => acc + s.estrellasTotales, 0),
-      );
-    } catch (error) {
-      console.error('Error al cargar datos del panel de tutor:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [user?.id, user?.role, router, mounted, cargarDatosPanel]);
 
   if (!mounted) return <AdminPanelSkeleton label="Cargando panel docente..." />;
   if (!user || (user.role !== 'tutor' && user.role !== 'docente')) return null;
@@ -270,6 +274,17 @@ export default function MaestroPage() {
 
             {loading ? (
               <UserListSkeleton rows={4} showProgress actionButtons={1} />
+            ) : loadError ? (
+              <div className="p-10 text-center space-y-3">
+                <p className="text-sm font-semibold text-rose-200">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void cargarDatosPanel(String(user.id), true)}
+                  className="min-h-[38px] inline-flex items-center justify-center rounded-full border border-white/20 bg-white/10 hover:bg-white hover:text-black text-white text-xs font-semibold px-5 transition-colors cursor-pointer"
+                >
+                  Reintentar
+                </button>
+              </div>
             ) : students.length === 0 ? (
               <div className="p-12 text-center space-y-1.5">
                 <p className="text-sm font-semibold text-white">No tienes estudiantes asignados.</p>

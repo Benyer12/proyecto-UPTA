@@ -175,22 +175,77 @@ export const db: PowerSyncDatabase | null =
     : null;
 
 let initPromise: Promise<PowerSyncDatabase | null> | null = null;
+let initReadyDb: PowerSyncDatabase | null = null;
+let initLastFailedAt = 0;
+let connectPromise: Promise<void> | null = null;
 let connectorInstance: AppSyncConnector | null = null;
 let isConnectedToPowerSync = false;
 
+const POWERSYNC_INIT_TIMEOUT_MS = 3500;
+const POWERSYNC_INIT_RETRY_COOLDOWN_MS = 10000;
+const POWERSYNC_CONNECT_TIMEOUT_MS = 4000;
+
+function withSoftTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve(fallback);
+      }
+    }, ms);
+
+    promise
+      .then((val) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      })
+      .catch(() => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(fallback);
+        }
+      });
+  });
+}
+
 export async function asegurarPowerSyncListo(): Promise<PowerSyncDatabase | null> {
   if (!db || typeof window === 'undefined' || !isLocalDbEnabled()) return null;
+  if (initReadyDb) return initReadyDb;
+
+  // Si un intento reciente expiró por bloqueo de IndexedDB/WebLocks en escritorio,
+  // evitamos encadenar múltiples esperas consecutivas durante el enfriamiento.
+  if (!initPromise && initLastFailedAt > 0 && Date.now() - initLastFailedAt < POWERSYNC_INIT_RETRY_COOLDOWN_MS) {
+    return null;
+  }
 
   if (!initPromise) {
-    initPromise = (async () => {
-      try {
-        await db.init();
+    const rawInit = db
+      .init()
+      .then(() => {
+        initReadyDb = db;
+        initLastFailedAt = 0;
         return db;
-      } catch (error) {
+      })
+      .catch((error) => {
+        initLastFailedAt = Date.now();
         console.warn('Aviso al inicializar PowerSync SQLite local:', error);
         return null;
+      });
+
+    initPromise = withSoftTimeout(rawInit, POWERSYNC_INIT_TIMEOUT_MS, null).then((ready) => {
+      if (!ready) {
+        initLastFailedAt = Date.now();
+        console.warn(
+          'PowerSync SQLite local tardó demasiado en inicializar (posible bloqueo de pestaña); continuando en modo rápido con la nube.',
+        );
       }
-    })();
+      return ready;
+    });
   }
 
   const readyDb = await initPromise;
@@ -202,9 +257,10 @@ export async function asegurarPowerSyncListo(): Promise<PowerSyncDatabase | null
 
 export async function desconectarPowerSync() {
   isConnectedToPowerSync = false;
+  connectPromise = null;
   if (!db || typeof window === 'undefined') return;
   try {
-    await db.disconnect();
+    await withSoftTimeout(db.disconnect(), 2000, undefined);
   } catch {}
 }
 
@@ -213,25 +269,43 @@ export async function conectarPowerSyncBridge() {
     await desconectarPowerSync();
     return;
   }
-  const readyDb = await asegurarPowerSyncListo();
-  if (!readyDb || isConnectedToPowerSync) return;
+  if (isConnectedToPowerSync) return;
+  if (connectPromise) return connectPromise;
 
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
+  connectPromise = (async () => {
+    const readyDb = await asegurarPowerSyncListo();
+    if (!readyDb || isConnectedToPowerSync) return;
 
-    if (!session) return;
+    try {
+      const sessionRes = await withSoftTimeout(
+        supabase.auth.getSession(),
+        POWERSYNC_CONNECT_TIMEOUT_MS,
+        { data: { session: null }, error: null } as any,
+      );
+      const session = sessionRes?.data?.session;
 
-    if (!connectorInstance) {
-      connectorInstance = new AppSyncConnector(readyDb);
+      if (!session) return;
+
+      if (!connectorInstance) {
+        connectorInstance = new AppSyncConnector(readyDb);
+      }
+
+      const connected = await withSoftTimeout(
+        readyDb.connect(connectorInstance).then(() => true),
+        POWERSYNC_CONNECT_TIMEOUT_MS,
+        false,
+      );
+      if (connected) {
+        isConnectedToPowerSync = true;
+      }
+    } catch (error) {
+      console.warn('PowerSync puente en espera de conexión/sesión:', error);
     }
+  })().finally(() => {
+    connectPromise = null;
+  });
 
-    await readyDb.connect(connectorInstance);
-    isConnectedToPowerSync = true;
-  } catch (error) {
-    console.warn('PowerSync puente en espera de conexión/sesión:', error);
-  }
+  return connectPromise;
 }
 
 export const inicializarBaseDatos = async () => {

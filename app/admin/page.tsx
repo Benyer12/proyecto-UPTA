@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '../../lib/auth-store';
 import {
@@ -51,8 +51,27 @@ export default function AdminPage() {
   const [mounted, setMounted] = useState(false);
   const [usuarios, setUsuarios] = useState<UsuarioDB[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [toast, setToast] = useState<LiquidGlassToastData | null>(null);
+
+  const cargarUsuarios = useCallback(async (forceRefresh = false) => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const { usuarios: lista } = await obtenerUsuariosHibrido({
+        roles: ['student', 'tutor'],
+        soloActivos: true,
+        forceRefresh,
+      });
+      setUsuarios(ordenarPorRolYNombre(lista));
+    } catch (error: any) {
+      console.error('Error al cargar usuarios:', error?.message || error);
+      setLoadError('No se pudieron cargar los usuarios activos. Verifica tu conexión e intenta nuevamente.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     setMounted(true);
@@ -60,28 +79,14 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!mounted) return;
-    if (!user) {
+    if (!user?.id) {
       router.push('/');
     } else if (user.role !== 'admin') {
       router.push('/dashboard');
     } else {
-      cargarUsuarios();
+      void cargarUsuarios();
     }
-  }, [user, router, mounted]);
-
-  const cargarUsuarios = async () => {
-    setLoading(true);
-    try {
-      const { usuarios: lista } = await obtenerUsuariosHibrido({
-        roles: ['student', 'tutor'],
-        soloActivos: true,
-      });
-      setUsuarios(ordenarPorRolYNombre(lista));
-    } catch (error: any) {
-      console.error('Error al cargar usuarios:', error?.message || error);
-    }
-    setLoading(false);
-  };
+  }, [user?.id, user?.role, router, mounted, cargarUsuarios]);
 
   const cambiarRol = async (u: UsuarioDB) => {
     const nuevoRol = u.role === 'student' ? 'tutor' : 'student';
@@ -231,6 +236,17 @@ export default function AdminPage() {
 
             {loading ? (
               <UserListSkeleton rows={5} actionButtons={1} />
+            ) : loadError ? (
+              <div className="p-10 text-center space-y-3">
+                <p className="text-sm font-semibold text-rose-200">{loadError}</p>
+                <button
+                  type="button"
+                  onClick={() => void cargarUsuarios(true)}
+                  className="min-h-[38px] inline-flex items-center justify-center rounded-full border border-white/20 bg-white/10 hover:bg-white hover:text-black text-white text-xs font-semibold px-5 transition-colors cursor-pointer"
+                >
+                  Reintentar
+                </button>
+              </div>
             ) : usuarios.length === 0 ? (
               <div className="p-12 text-center space-y-1.5">
                 <p className="text-sm font-semibold text-white">No hay usuarios activos registrados.</p>
