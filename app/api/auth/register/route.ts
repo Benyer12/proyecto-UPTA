@@ -5,6 +5,7 @@ import crypto from 'crypto';
 import { getSupabasePublicConfig, getSupabaseServerKey } from '../../../../lib/server-env';
 import { consumeRegisterRateLimit, getClientIp } from '../../../../lib/rate-limit';
 import { safeParseJson, validateRegisterInput } from '../../../../lib/server-validation';
+import { escapeSqlLikePattern } from '../../../../lib/sql-guard';
 
 export async function POST(req: Request) {
   try {
@@ -56,8 +57,16 @@ export async function POST(req: Request) {
     });
 
     const [{ data: dupUser }, { data: dupEmail }] = await Promise.all([
-      supabaseDb.from('usuarios').select('id').ilike('usuario', cleanUsuario).limit(1),
-      supabaseDb.from('usuarios').select('id').ilike('correo', cleanCorreo).limit(1),
+      supabaseDb
+        .from('usuarios')
+        .select('id')
+        .ilike('usuario', escapeSqlLikePattern(cleanUsuario))
+        .limit(1),
+      supabaseDb
+        .from('usuarios')
+        .select('id')
+        .ilike('correo', escapeSqlLikePattern(cleanCorreo))
+        .limit(1),
     ]);
 
     if (dupUser && dupUser.length > 0) {

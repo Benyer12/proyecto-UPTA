@@ -19,6 +19,7 @@ import {
   resetLoginFailures,
 } from '../../../../lib/rate-limit';
 import { safeParseJson, validateLoginInput } from '../../../../lib/server-validation';
+import { escapeSqlLikePattern } from '../../../../lib/sql-guard';
 
 interface UsuarioDbRow {
   id: string | number;
@@ -88,7 +89,7 @@ export async function POST(req: Request) {
     const { data: usuarioNube, error: errorBusqueda } = await supabaseDb
       .from('usuarios')
       .select('id, nombre, correo, usuario, contrasena, role, status')
-      .ilike('usuario', cleanUser)
+      .ilike('usuario', escapeSqlLikePattern(cleanUser))
       .maybeSingle<UsuarioDbRow>();
 
     if (errorBusqueda) {
@@ -102,7 +103,10 @@ export async function POST(req: Request) {
       );
     }
 
-    if (!usuarioNube) {
+    if (
+      !usuarioNube ||
+      usuarioNube.usuario.trim().toLowerCase() !== cleanUser.toLowerCase()
+    ) {
       recordLoginFailure(ip, cleanUser);
       return NextResponse.json(
         {

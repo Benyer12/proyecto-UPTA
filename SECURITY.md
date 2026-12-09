@@ -43,9 +43,13 @@ Este documento resume los **10 controles de seguridad de preproducción** implem
   - `stripControlAndHtml()` depura caracteres de control y etiquetas HTML.
   - Validadores estrictos con rangos y expresiones regulares para login, registro, configuración del sistema, puntajes de minijuegos, progreso por nivel y peticiones al Tutor IA.
 
-## 7. Parametriza las consultas SQL
-- [lib/offline-sync.ts](lib/offline-sync.ts): todas las consultas SQLite de PowerSync usan parámetros enlazados (`?`).
-- Las consultas con actualización parcial en `editarUsuarioAdminHibrido` validan las cláusulas contra una lista blanca cerrada (`ALLOWED_USER_UPDATE_CLAUSES`), y las consultas `IN (...)` en `obtenerDatosPanelMaestroHibrido` acotan el lote a un máximo de 500 IDs con placeholders `?`.
+## 7. Parametriza las consultas SQL y blinda contra SQL Injection
+- [lib/sql-guard.ts](lib/sql-guard.ts): módulo central anti-SQL Injection y anti-PostgREST Injection:
+  - `hasSqlInjectionPayload()` bloquea tautologías booleanas (`' OR '1'='1`), `UNION SELECT`, sentencias apiladas (`; DROP TABLE`), comentarios `--`/`/* */`, bytes nulos, funciones blind (`PG_SLEEP`, `SLEEP`, `BENCHMARK`, `WAITFOR DELAY`, `XP_CMDSHELL`) y consultas a metadatos (`information_schema`, `sqlite_master`).
+  - `hasPostgrestFilterInjection()` bloquea operadores de filtro inyectados en Supabase/PostgREST (`,or(`, `,and(`, `.eq.`, `.ilike.`, etc.).
+  - `escapeSqlLikePattern()` escapa comodines `%`, `_` y `\` en consultas `.ilike()` de [app/api/auth/login/route.ts](app/api/auth/login/route.ts), [app/api/auth/register/route.ts](app/api/auth/register/route.ts) y [app/admin/usuarios/page.tsx](app/admin/usuarios/page.tsx).
+  - `assertSafeSqlIdentifier()`, `assertSafeSqlUpdateClauses()`, `buildParameterizedInClause()` y `assertParameterizedSql()` validan tablas, columnas y parámetros `?` en [lib/powersync-connector.ts](lib/powersync-connector.ts) y [lib/offline-sync.ts](lib/offline-sync.ts).
+- [lib/offline-sync.ts](lib/offline-sync.ts): todas las consultas SQLite de PowerSync usan parámetros enlazados (`?`), lista blanca cerrada (`ALLOWED_USER_UPDATE_CLAUSES`) y límite de 500 IDs por lote `IN (...)`.
 
 ## 8. Limita los intentos de inicio de sesión
 - [lib/rate-limit.ts](lib/rate-limit.ts): ventana deslizante de 15 minutos con bloqueo temporal (`429 Too Many Requests` + cabecera `Retry-After`):
@@ -61,6 +65,7 @@ Este documento resume los **10 controles de seguridad de preproducción** implem
   - `Content-Security-Policy` (incluyendo `upgrade-insecure-requests` en producción y `frame-src` permitido para `https://app.supademo.com`)
   - `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin` y `Permissions-Policy`.
 
-## 10. Escanea tus dependencias
+## 10. Escanea tus dependencias y ejecuta la simulación de ciberseguridad
 - Auditoría ejecutada con `npm audit` y corregida con `npm audit fix` (`cross-spawn`, `ws`, `minimatch` actualizados), logrando **0 vulnerabilidades**.
-- Recomendación periódica antes de cada release: ejecutar `npm audit` en raíz del proyecto.
+- Simulación defensiva automatizada disponible mediante `npm run test:security` ([scripts/security-simulation.mjs](scripts/security-simulation.mjs)), que valida SQL Injection, comodines `ILIKE`/PostgREST, SQLite/PowerSync, cookies HMAC-SHA256, `proxy.ts`, rate limiting, XSS/DoS y cabeceras HTTPS/CSP.
+- Recomendación periódica antes de cada release: ejecutar `npm run test:security` y `npm audit` en raíz del proyecto.

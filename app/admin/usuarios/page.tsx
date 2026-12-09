@@ -10,6 +10,7 @@ import {
   obtenerUsuariosHibrido,
 } from '../../../lib/offline-sync';
 import { supabase } from '../../../lib/supabase';
+import { escapeSqlLikePattern } from '../../../lib/sql-guard';
 import LiquidGlassToast, {
   type LiquidGlassToastData,
   type LiquidGlassToastVariant,
@@ -373,7 +374,7 @@ export default function AdminUsuariosPage() {
         const { data: dupUsuario, error: errDupUser } = await supabase
           .from('usuarios')
           .select('id')
-          .ilike('usuario', cleanUsuario)
+          .ilike('usuario', escapeSqlLikePattern(cleanUsuario))
           .neq('id', editingUser.id)
           .limit(1);
 
@@ -386,7 +387,7 @@ export default function AdminUsuariosPage() {
         const { data: dupCorreo, error: errDupEmail } = await supabase
           .from('usuarios')
           .select('id')
-          .ilike('correo', cleanCorreo)
+          .ilike('correo', escapeSqlLikePattern(cleanCorreo))
           .neq('id', editingUser.id)
           .limit(1);
 

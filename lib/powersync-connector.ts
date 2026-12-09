@@ -1,6 +1,11 @@
 import { PowerSyncBackendConnector, PowerSyncCredentials } from '@powersync/common';
 import type { PowerSyncDatabase } from '@powersync/web';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  assertSafeSqlIdentifier,
+  hasPostgrestFilterInjection,
+  hasSqlInjectionPayload,
+} from './sql-guard';
 
 export const supabaseUrl =
   (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim() || 'https://placeholder.invalid';
@@ -30,8 +35,13 @@ const ALLOWED_COLUMNS: Record<string, string[]> = {
   tutor_estudiantes: ['tutor_id', 'estudiante_id', 'fecha_asignacion'],
 };
 
-function normalizePayloadForSupabase(table: string, opData: Record<string, any> | undefined) {
-  const result: Record<string, any> = {};
+const ALLOWED_TABLES_SET = new Set(Object.keys(ALLOWED_COLUMNS));
+
+function normalizePayloadForSupabase(
+  table: string,
+  opData: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
   if (!opData) return result;
 
   const allowed = ALLOWED_COLUMNS[table] || Object.keys(opData);
@@ -72,14 +82,22 @@ export class AppSyncConnector implements PowerSyncBackendConnector {
     };
   }
 
-  async uploadData(database: any): Promise<void> {
+  async uploadData(
+    database: Parameters<PowerSyncBackendConnector['uploadData']>[0],
+  ): Promise<void> {
     const transaction = await database.getNextCrudTransaction();
     if (!transaction) return;
 
     try {
       for (const op of transaction.crud) {
-        const tabla = op.table;
-        if (!ALLOWED_COLUMNS[tabla]) continue;
+        const rawTabla = String(op.table || '');
+        if (!ALLOWED_TABLES_SET.has(rawTabla)) continue;
+        const tabla = assertSafeSqlIdentifier(rawTabla, ALLOWED_TABLES_SET, 'PowerSync uploadData');
+
+        const rawOpId = String(op.id || '');
+        if (hasSqlInjectionPayload(rawOpId) || hasPostgrestFilterInjection(rawOpId)) {
+          continue;
+        }
 
         const dataToSync = normalizePayloadForSupabase(tabla, op.opData);
 

@@ -10,6 +10,11 @@ import { MOCK_PLANETS, MOCK_PROGRESS } from './mock-data';
 import type { Planet, StudentProgress } from '../shared/types';
 import { actualizarProgresoUsuario } from '../app/actions/progress';
 import { isLocalDbEnabled } from './settings-store';
+import {
+  assertParameterizedSql,
+  assertSafeSqlUpdateClauses,
+  buildParameterizedInClause,
+} from './sql-guard';
 
 export const MAX_STARS_PER_LEVEL = 7;
 export const MAX_FUEL = 25;
@@ -1950,14 +1955,11 @@ export async function actualizarUsuarioHibrido(
         'role = ?',
         'status = ?',
       ]);
-      if (!sets.every((clause) => ALLOWED_USER_UPDATE_CLAUSES.has(clause))) {
-        throw new Error('Columna de actualización no permitida en local_usuarios.');
-      }
+      assertSafeSqlUpdateClauses(sets, ALLOWED_USER_UPDATE_CLAUSES);
       params.push(userId);
-      await db.execute(
-        `UPDATE local_usuarios SET ${sets.join(', ')} WHERE id = ?`,
-        params,
-      );
+      const sqlUpdate = `UPDATE local_usuarios SET ${sets.join(', ')} WHERE id = ?`;
+      assertParameterizedSql(sqlUpdate, params);
+      await db.execute(sqlUpdate, params);
     }
   }
 
@@ -2442,19 +2444,16 @@ export async function obtenerDatosMaestroHibrido(
 
         const idsList = Array.from(new Set(rels.map((r) => String(r.estudiante_id))));
 
-        const safeIdsList = idsList.slice(0, 500);
+        const { placeholders, params: safeIdsList } = buildParameterizedInClause(idsList, 500);
 
         if (safeIdsList.length > 0) {
-          const placeholders = safeIdsList.map(() => '?').join(', ');
+          const sqlUsers = `SELECT id, nombre, usuario, correo, role, status FROM local_usuarios WHERE role = 'student' AND id IN (${placeholders}) ORDER BY LOWER(nombre) ASC`;
+          const sqlProg = `SELECT id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible FROM local_progreso_usuario WHERE usuario_id IN (${placeholders})`;
+          assertParameterizedSql(sqlUsers, safeIdsList);
+          assertParameterizedSql(sqlProg, safeIdsList);
           const [matchedUsers, matchedProg] = await Promise.all([
-            db.getAll<any>(
-              `SELECT id, nombre, usuario, correo, role, status FROM local_usuarios WHERE role = 'student' AND id IN (${placeholders}) ORDER BY LOWER(nombre) ASC`,
-              safeIdsList,
-            ),
-            db.getAll<any>(
-              `SELECT id, usuario_id, nivel_id, completado, estrellas, ultima_sesion, combustible FROM local_progreso_usuario WHERE usuario_id IN (${placeholders})`,
-              safeIdsList,
-            ),
+            db.getAll<any>(sqlUsers, safeIdsList),
+            db.getAll<any>(sqlProg, safeIdsList),
           ]);
 
           estudiantes = matchedUsers.map((u) => ({

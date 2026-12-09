@@ -1,3 +1,17 @@
+import {
+  escapeSqlLikePattern,
+  hasPostgrestFilterInjection,
+  hasSqlInjectionPayload,
+} from './sql-guard';
+
+export {
+  escapeSqlLikePattern,
+  hasPostgrestFilterInjection,
+  hasSqlInjectionPayload,
+  hasSqlInjectionPayload as hasSqlInjectionPattern,
+  escapeSqlLikePattern as sanitizeSqlLikeWildcards,
+};
+
 export type ValidationResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string };
@@ -50,25 +64,14 @@ export function stripControlAndHtml(input: unknown, maxLen: number): string {
   return str.slice(0, maxLen);
 }
 
-const SQL_INJECTION_PATTERN =
-  /(\b(union\s+select|select\s+.*\s+from|insert\s+into|update\s+.*\s+set|delete\s+from|drop\s+(table|database)|alter\s+table|exec(\s|\()+|xp_cmdshell)\b|--|\/\*|\*\/|;\s*(select|drop|delete|insert|update)|'\s*or\s+'?\d+'?\s*=\s*'?\d+)/i;
-
-export function hasSqlInjectionPattern(input: unknown): boolean {
-  if (typeof input !== 'string') return false;
-  return SQL_INJECTION_PATTERN.test(input);
-}
-
-export function sanitizeSqlLikeWildcards(input: string): string {
-  return input.replace(/[%_\\]/g, '\\$&');
-}
-
 export interface ValidatedLoginInput {
   usuario: string;
   contrasena: string;
 }
 
 export function validateLoginInput(body: Record<string, unknown>): ValidationResult<ValidatedLoginInput> {
-  const usuario = stripControlAndHtml(body.usuario ?? body.username, 64);
+  const rawUsuario = body.usuario ?? body.username;
+  const usuario = stripControlAndHtml(rawUsuario, 64);
   const contrasena =
     typeof body.contrasena === 'string'
       ? body.contrasena
@@ -80,11 +83,14 @@ export function validateLoginInput(body: Record<string, unknown>): ValidationRes
     usuario.length < 2 ||
     usuario.length > 64 ||
     /\s/.test(usuario) ||
-    hasSqlInjectionPattern(usuario)
+    /[%*]/.test(usuario) ||
+    hasSqlInjectionPayload(rawUsuario) ||
+    hasSqlInjectionPayload(usuario) ||
+    hasPostgrestFilterInjection(usuario)
   ) {
     return {
       ok: false,
-      error: 'El nombre de usuario debe tener entre 2 y 64 caracteres sin espacios.',
+      error: 'El nombre de usuario contiene caracteres no permitidos o formato inválido.',
     };
   }
 
@@ -111,9 +117,12 @@ const USERNAME_REGEX = /^[a-zA-Z0-9_.-]+$/;
 export function validateRegisterInput(
   body: Record<string, unknown>,
 ): ValidationResult<ValidatedRegisterInput> {
-  const nombre = stripControlAndHtml(body.nombre ?? body.name, 80);
-  const correo = stripControlAndHtml(body.correo ?? body.email, 120).toLowerCase();
-  const usuario = stripControlAndHtml(body.usuario ?? body.username, 32);
+  const rawNombre = body.nombre ?? body.name;
+  const rawCorreo = body.correo ?? body.email;
+  const rawUsuario = body.usuario ?? body.username;
+  const nombre = stripControlAndHtml(rawNombre, 80);
+  const correo = stripControlAndHtml(rawCorreo, 120).toLowerCase();
+  const usuario = stripControlAndHtml(rawUsuario, 32);
   const contrasena =
     typeof body.contrasena === 'string'
       ? body.contrasena
@@ -121,15 +130,35 @@ export function validateRegisterInput(
         ? body.password
         : '';
 
-  if (nombre.length < 2 || nombre.length > 80) {
-    return { ok: false, error: 'El nombre debe tener entre 2 y 80 caracteres.' };
+  if (
+    nombre.length < 2 ||
+    nombre.length > 80 ||
+    hasSqlInjectionPayload(rawNombre) ||
+    hasSqlInjectionPayload(nombre) ||
+    hasPostgrestFilterInjection(nombre)
+  ) {
+    return { ok: false, error: 'El nombre debe tener entre 2 y 80 caracteres válidos.' };
   }
 
-  if (!EMAIL_REGEX.test(correo) || correo.length > 120) {
+  if (
+    !EMAIL_REGEX.test(correo) ||
+    correo.length > 120 ||
+    correo.includes('%') ||
+    hasSqlInjectionPayload(rawCorreo) ||
+    hasSqlInjectionPayload(correo) ||
+    hasPostgrestFilterInjection(correo)
+  ) {
     return { ok: false, error: 'Ingresa un correo electrónico válido.' };
   }
 
-  if (usuario.length < 3 || usuario.length > 32 || !USERNAME_REGEX.test(usuario)) {
+  if (
+    usuario.length < 3 ||
+    usuario.length > 32 ||
+    !USERNAME_REGEX.test(usuario) ||
+    hasSqlInjectionPayload(rawUsuario) ||
+    hasSqlInjectionPayload(usuario) ||
+    hasPostgrestFilterInjection(usuario)
+  ) {
     return {
       ok: false,
       error: 'El usuario debe tener 3 a 32 caracteres (solo letras, números, ., _ o -).',
@@ -193,11 +222,22 @@ export function validateMinijuegoPostInput(
   const minijuegoId = stripControlAndHtml(body.minijuegoId, 40).toLowerCase();
   const modo = stripControlAndHtml(body.modo ?? 'arcade', 32) || 'arcade';
 
-  if (!USER_ID_REGEX.test(userId)) {
+  if (
+    !USER_ID_REGEX.test(userId) ||
+    hasSqlInjectionPayload(body.userId) ||
+    hasPostgrestFilterInjection(userId)
+  ) {
     return { ok: false, error: 'Identificador de usuario inválido.' };
   }
-  if (!MINIJUEGO_ID_REGEX.test(minijuegoId)) {
+  if (
+    !MINIJUEGO_ID_REGEX.test(minijuegoId) ||
+    hasSqlInjectionPayload(body.minijuegoId) ||
+    hasPostgrestFilterInjection(minijuegoId)
+  ) {
     return { ok: false, error: 'Identificador de minijuego inválido.' };
+  }
+  if (hasSqlInjectionPayload(body.modo) || hasPostgrestFilterInjection(modo)) {
+    return { ok: false, error: 'Modo de minijuego inválido.' };
   }
 
   const puntajeRaw = Number(body.puntaje ?? 0);
@@ -250,7 +290,11 @@ export function validateProgressActionInput(input: {
   combustible?: unknown;
 }): ValidationResult<ValidatedProgressActionInput> {
   const userId = stripControlAndHtml(input.userId, 64);
-  if (!USER_ID_REGEX.test(userId)) {
+  if (
+    !USER_ID_REGEX.test(userId) ||
+    hasSqlInjectionPayload(input.userId) ||
+    hasPostgrestFilterInjection(userId)
+  ) {
     return { ok: false, error: 'Identificador de usuario inválido.' };
   }
 
@@ -355,14 +399,27 @@ export function sanitizeTutorIaBody(body: Record<string, unknown>): SanitizedTut
     }));
 
   const rawObjetivo = typeof body.estudianteObjetivoId === 'string' ? stripControlAndHtml(body.estudianteObjetivoId, 64) : '';
-  const estudianteObjetivoId = rawObjetivo && rawObjetivo !== 'all' ? rawObjetivo : null;
+  const safeObjetivo =
+    rawObjetivo &&
+    rawObjetivo !== 'all' &&
+    !hasSqlInjectionPayload(rawObjetivo) &&
+    !hasPostgrestFilterInjection(rawObjetivo)
+      ? rawObjetivo
+      : null;
+  const estudianteObjetivoId = safeObjetivo;
 
   const estudianteNombre = body.estudianteNombre !== undefined ? stripControlAndHtml(body.estudianteNombre, 80) : undefined;
   const preguntaActual = body.preguntaActual !== undefined ? stripControlAndHtml(body.preguntaActual, 600) : undefined;
   const respuestaEstudiante = body.respuestaEstudiante !== undefined ? stripControlAndHtml(body.respuestaEstudiante, 600) : undefined;
   const respuestaCorrecta = body.respuestaCorrecta !== undefined ? stripControlAndHtml(body.respuestaCorrecta, 600) : undefined;
   const consultaLibre = body.consultaLibre !== undefined ? stripControlAndHtml(body.consultaLibre, 600) : undefined;
-  const modeloPreferido = body.modeloPreferido !== undefined ? stripControlAndHtml(body.modeloPreferido, 64) : undefined;
+  const rawModeloPreferido = body.modeloPreferido !== undefined ? stripControlAndHtml(body.modeloPreferido, 64) : undefined;
+  const modeloPreferido =
+    rawModeloPreferido &&
+    !hasSqlInjectionPayload(rawModeloPreferido) &&
+    !hasPostgrestFilterInjection(rawModeloPreferido)
+      ? rawModeloPreferido
+      : undefined;
 
   return {
     action,
